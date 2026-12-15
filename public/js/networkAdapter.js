@@ -397,7 +397,7 @@ const NetworkAdapter = (() => {
         stepMod: p.stepMod,
         sideEffectShield: p.sideEffectShield,
         foodShield: p.foodShield,
-        mirrorShield: p.mirrorShield,
+        regiftShield: p.regiftShield,
         doubleStepUsed: p.doubleStepUsed,
         injectionsUsed: p.injectionsUsed,
         sideEffectsHit: p.sideEffectsHit,
@@ -487,7 +487,7 @@ const NetworkAdapter = (() => {
         const tx = tileCoords[p.tile].x + off.x;
         const tz = tileCoords[p.tile].z + off.z;
         if (Math.hypot(p.rig.root.position.x - tx, p.rig.root.position.z - tz) > 0.25) {
-          p.rig.root.position.set(tx, 0.18, tz);
+          p.rig.root.position.set(tx, 0.38, tz);
         }
       }
     });
@@ -505,7 +505,7 @@ const NetworkAdapter = (() => {
       if (!p || !tileCoords[payload.toTile]) return;
       hoppingSet.add(p.id);
       const off = getPlayerOffsetOnTile(p.id);
-      const toPos = new THREE.Vector3(tileCoords[payload.toTile].x + off.x, 0.18, tileCoords[payload.toTile].z + off.z);
+      const toPos = new THREE.Vector3(tileCoords[payload.toTile].x + off.x, 0.38, tileCoords[payload.toTile].z + off.z);
       SoundFX.hop();
       await animateHop(p.rig.root, p.rig.root.position.clone(), toPos, payload.dur || 410, !!payload.spin);
       p.tile = payload.toTile;
@@ -549,12 +549,6 @@ const NetworkAdapter = (() => {
       renderRemoteDiceCheckModal(payload);
     } else if (fxType === 'diceCheckResult') {
       showRemoteDiceCheckResult(payload);
-    } else if (fxType === 'pkOpen') {
-      renderRemotePKModal(payload);
-    } else if (fxType === 'pkUpdate') {
-      updateRemotePKModal(payload);
-    } else if (fxType === 'pkClose') {
-      document.getElementById('pk-modal').classList.add('hidden');
     } else if (fxType === 'roulette') {
       spinRouletteWheel(payload.title, payload.segments, payload.chosenIndex, true);
     } else if (fxType === 'targeting') {

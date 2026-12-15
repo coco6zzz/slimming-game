@@ -145,6 +145,7 @@ async function applyObesityChange(player, delta, reason = '', source = 'other', 
     const comboTxt = comboBonus ? ` 🔥連擊${comboBonus}%` : '';
     spawn3DFloatSprite(player, `${finalDelta}% 肥胖 (${reason}${comboTxt})`, comboBonus ? '#fbbf24' : '#34d399');
     addBattleLog(`📉 【${player.name}】${reason}${comboTxt}：肥胖 ${before}% → <b>${after}%</b> (${finalDelta}%)`, 'good');
+    triggerCharacterCelebrate(player, 1.35);
     SoundFX.good();
   } else if (finalDelta > 0) {
     spawn3DParticles(player.rig.root.position, 0xf43f5e, 18);
@@ -294,46 +295,74 @@ async function useItemCard(p, idx, fromRemote = false, presetTarget = null) {
 
   if (card.id === 'boba') {
     await spawnProjectileVFX(p, target, 0xf43f5e);
-    if (target.mirrorShield) {
-      target.mirrorShield = false;
-      SoundFX.mirror();
-      await showBroadcastBanner('🪞', `【${target.name}】熱量反彈鏡發動！`, `全糖珍奶直接彈回【${p.name}】身上 (+6% 肥胖)！`, '#a855f7');
+    if (target.regiftShield) {
+      target.regiftShield = false;
+      SoundFX.regift();
+      await showBroadcastBanner('🙅', `【${target.name}】禮貌婉拒轉送！`, `「我在飲控，這杯珍奶請你喝！」【${p.name}】反喝 +6% 肥胖！`, '#a855f7');
       await spawnProjectileVFX(target, p, 0xc084fc);
-      triggerCameraShake(0.45);
-      await applyObesityChange(p, 6, '全糖珍奶遭反彈');
+      triggerCameraShake(0.3);
+      await applyObesityChange(p, 6, '全糖珍奶被婉拒轉回');
     } else {
       await showBroadcastBanner('🧋', `【${p.name}】請【${target.name}】喝全糖珍奶！`, '目標 +6% 肥胖並中斷連擊！', '#f43f5e');
-      triggerCameraShake(0.32);
+      triggerCameraShake(0.24);
       await applyObesityChange(target, 6, '被請喝全糖珍奶');
     }
   } else if (card.id === 'spam') {
     const victims = GameState.players.filter(o => o.id !== p.id && Math.min(Math.abs(o.tile - target.tile), 24 - Math.abs(o.tile - target.tile)) <= 2);
     await showBroadcastBanner('🍕', `【${p.name}】在宵夜群組放毒！`, `波及 ${victims.map(v => v.short).join('、')} 各 +4% 肥胖！`, '#f97316');
     await spawnProjectileVFX(p, target, 0xf97316);
-    triggerCameraShake(0.35);
+    triggerCameraShake(0.24);
     for (const v of victims) {
-      if (v.mirrorShield) {
-        v.mirrorShield = false;
-        SoundFX.mirror();
-        spawn3DFloatSprite(v, '🪞 反彈放毒!', '#c084fc');
+      if (v.regiftShield) {
+        v.regiftShield = false;
+        SoundFX.regift();
+        spawn3DFloatSprite(v, '🙅 已讀不回轉送!', '#c084fc');
         await spawnProjectileVFX(v, p, 0xc084fc);
-        await applyObesityChange(p, 4, '宵夜放毒遭反彈');
+        await applyObesityChange(p, 4, '群組放毒被反貼美食照');
       } else {
         await applyObesityChange(v, 4, '宵夜群組放毒');
       }
     }
+  } else if (card.id === 'dessert') {
+    await spawnProjectileVFX(p, target, 0xfb7185);
+    if (target.regiftShield) {
+      target.regiftShield = false;
+      SoundFX.regift();
+      await showBroadcastBanner('🙅', `【${target.name}】微笑把提拉米蘇推回去！`, `【${p.name}】只好自己吃掉：+4% 肥胖・下回步數 -1！`, '#a855f7');
+      await spawnProjectileVFX(target, p, 0xc084fc);
+      p.stepMod -= 1;
+      await applyObesityChange(p, 4, '提拉米蘇被婉拒轉回');
+    } else {
+      target.stepMod -= 1;
+      await showBroadcastBanner('🍰', `【${p.name}】硬塞提拉米蘇給【${target.name}】！`, '「吃一口不會胖啦！」目標 +4% 肥胖且吃飽犯睏下回步數 -1！', '#f43f5e');
+      await applyObesityChange(target, 4, '被硬塞提拉米蘇');
+    }
+  } else if (card.id === 'bingewatch') {
+    await spawnProjectileVFX(p, target, 0xf59e0b);
+    if (target.regiftShield) {
+      target.regiftShield = false;
+      SoundFX.regift();
+      await showBroadcastBanner('🙅', `【${target.name}】堅持早睡反推一部更長的神劇！`, `【${p.name}】自己熬夜追劇：水腫 +3%・下回步數 -2！`, '#a855f7');
+      await spawnProjectileVFX(target, p, 0xc084fc);
+      p.stepMod -= 2;
+      await applyObesityChange(p, 3, '反被推坑熬夜追劇');
+    } else {
+      target.stepMod -= 2;
+      await showBroadcastBanner('🛋️', `【${p.name}】推坑【${target.name}】熬夜追神劇！`, '沙發馬鈴薯發作：水腫 +3%・中斷連擊・下回步數 -2！', '#f59e0b');
+      await applyObesityChange(target, 3, '熬夜追劇水腫');
+    }
   } else if (card.id === 'remedy') {
     await spawnProjectileVFX(p, target, 0xa855f7);
     let victim = target;
-    if (target.mirrorShield) {
-      target.mirrorShield = false;
-      SoundFX.mirror();
-      await showBroadcastBanner('🪞', `【${target.name}】熱量反彈鏡彈回偏方！`, `換【${p.name}】自己開網紅偏方盲盒！`, '#a855f7');
+    if (target.regiftShield) {
+      target.regiftShield = false;
+      SoundFX.regift();
+      await showBroadcastBanner('🙅', `【${target.name}】禮貌婉拒網紅偏方！`, `反送給【${p.name}】自己開盲盒試吃！`, '#a855f7');
       await spawnProjectileVFX(target, p, 0xc084fc);
       victim = p;
     }
     const lucky = await runInteractiveDiceCheck(victim, {
-      title: `【${victim.name}】被迫開網紅偏方盲盒`, desc: '擲出 5～6 點 (33%) 意外 -4%；1～4 點 (67%) 拉肚子虛弱 1 回合！',
+      title: `【${victim.name}】試吃網紅業配偏方`, desc: '擲出 5～6 點 (33%) 意外 -4%；1～4 點 (67%) 拉肚子虛弱 1 回合！',
       threshold: 5, successText: '意外有效！-4% 肥胖 (不疊連擊)', failText: '狂拉肚子！下回虛弱限步1＋禁卡'
     });
     if (lucky) {
@@ -344,47 +373,29 @@ async function useItemCard(p, idx, fromRemote = false, presetTarget = null) {
       await showBroadcastBanner('🚽', `【${victim.name}】喝到偏方狂拉肚子！`, '下回合進入虛弱狀態（禁卡＋限步 1 格）！', '#f43f5e');
       SoundFX.bad(); await sleep(800);
     }
+  } else if (card.id === 'swapbento') {
+    await spawnProjectileVFX(p, target, 0xf97316);
+    if (target.cards.length > 0) {
+      const taken = target.cards.splice(Math.floor(Math.random() * target.cards.length), 1)[0];
+      if (p.cards.length < getMaxCards(p)) p.cards.push(taken);
+      SoundFX.coin();
+      await showBroadcastBanner('🍱', `【${p.name}】偷偷換掉【${target.name}】的健康便當！`, `順手拿走對方的「${taken.icon}${taken.name}」！`, '#f97316');
+      addBattleLog(`🍱 【${p.name}】偷換便當拿走了【${target.name}】的「${taken.icon}${taken.name}」！`, 'warn');
+    } else {
+      await showBroadcastBanner('🍱', `【${target.name}】沒手牌可換，只好把炸雞便當吃掉！`, '嘴饞 +3% 肥胖！', '#f43f5e');
+      await applyObesityChange(target, 3, '吃掉被偷換的炸雞便當');
+    }
+  } else if (card.id === 'regift') {
+    p.regiftShield = true;
+    SoundFX.regift();
+    await showBroadcastBanner('🙅', `【${p.name}】啟動「禮貌婉拒轉送」護罩！`, '下次遇到對手請珍奶／塞甜點／放毒將微笑轉送回去！', '#a855f7');
+    addBattleLog(`🙅 【${p.name}】開啟了「禮貌婉拒轉送」護罩！`, 'info');
   } else if (card.id === 'spin') {
     await showBroadcastBanner('🚴', `【${p.name}】揪【${target.name}】上飛輪課！`, '雙方同時 -4% 肥胖 & +1 健康度！', '#10b981');
     await spawnProjectileVFX(p, target, 0x10b981);
     addHealth(p, 1, '飛輪結盟'); addHealth(target, 1, '飛輪結盟');
     await applyObesityChange(p, -4, '飛輪結盟', 'health');
     await applyObesityChange(target, -4, '飛輪結盟', 'health');
-  } else if (card.id === 'mirror') {
-    p.mirrorShield = true;
-    SoundFX.mirror();
-    await showBroadcastBanner('🪞', `【${p.name}】張開熱量反彈鏡！`, '下次遭到對手攻擊將 100% 反彈回對方！', '#a855f7');
-    addBattleLog(`🪞 【${p.name}】張開了「熱量反彈鏡」護盾！`, 'info');
-  } else if (card.id === 'swap') {
-    const oldP = p.tile, oldT = target.tile;
-    await showBroadcastBanner('🔄', `【${p.name}】發動乾坤大挪移！`, `與【${target.name}】互換位置（#${oldP} ⇄ #${oldT}）！`, '#f59e0b');
-    await spawnProjectileVFX(p, target, 0xf59e0b);
-    p.tile = oldT;
-    target.tile = oldP;
-    const offP = getPlayerOffsetOnTile(p.id), offT = getPlayerOffsetOnTile(target.id);
-    const posP = new THREE.Vector3(tileCoords[oldT].x + offP.x, 0.18, tileCoords[oldT].z + offP.z);
-    const posT = new THREE.Vector3(tileCoords[oldP].x + offT.x, 0.18, tileCoords[oldP].z + offT.z);
-    if (NetworkAdapter.isHost()) {
-      NetworkAdapter.emitFX('hop', { playerId: p.id, toTile: oldT, dur: 450, spin: true });
-      NetworkAdapter.emitFX('hop', { playerId: target.id, toTile: oldP, dur: 450, spin: true });
-    }
-    await Promise.all([
-      animateHop(p.rig.root, p.rig.root.position.clone(), posP, 450, true),
-      animateHop(target.rig.root, target.rig.root.position.clone(), posT, 450, true)
-    ]);
-    addBattleLog(`🔄 【${p.name}】與【${target.name}】互換位置（#${oldP} ⇄ #${oldT}）！`, 'warn');
-  } else if (card.id === 'steal') {
-    await spawnProjectileVFX(p, target, 0xe11d48);
-    if (target.cards.length > 0) {
-      const stolen = target.cards.splice(Math.floor(Math.random() * target.cards.length), 1)[0];
-      if (p.cards.length < getMaxCards(p)) p.cards.push(stolen);
-      SoundFX.coin();
-      await showBroadcastBanner('🧲', `【${p.name}】順手牽羊得手！`, `從【${target.name}】手中偷走「${stolen.icon}${stolen.name}」！`, '#f43f5e');
-      addBattleLog(`🧲 【${p.name}】偷走了【${target.name}】的「${stolen.icon}${stolen.name}」！`, 'warn');
-    } else {
-      await showBroadcastBanner('🧲', `【${target.name}】身上沒牌可偷！`, '反受驚嚇暴食 +3% 肥胖！', '#f43f5e');
-      await applyObesityChange(target, 3, '遭順手牽羊驚嚇');
-    }
   } else if (card.id === 'checkup') {
     p.weakTurns = 0; p.blurredTurns = 0; p.reboundTurns = 0; p.sideEffectShield = true;
     await showBroadcastBanner('🩺', `【${p.name}】完成定期回診檢查！`, '清除所有異常・獲得副作用免疫盾！', '#0ea5e9');
@@ -392,23 +403,23 @@ async function useItemCard(p, idx, fromRemote = false, presetTarget = null) {
   } else if (card.id === 'coffee') {
     await presentEventModal({
       icon: '☕', badge: '無糖黑咖啡・精準控步', title: '請選擇本回合步數微調方向',
-      desc: '可加速搶黃金寶箱／診所，或減速精準踩點／閃避美食陷阱！（移動至少 1 格）',
+      desc: '可加速搶黃金寶箱／診所，或慢走精準踩點／閃避美食陷阱！（移動至少 1 格）',
       options: [
         {
-          icon: '⚡', label: '加速衝刺 (+2 步)',
+          icon: '⚡', label: '加速快走 (+2 步)',
           effects: [{ text: '👟 本回合步數 +2', tone: 'good' }],
           action: async () => {
             p.stepMod += 2;
-            await showBroadcastBanner('☕', `【${p.name}】喝黑咖啡加速衝刺！`, '本回合擲骰步數額外 +2！', '#0ea5e9');
+            await showBroadcastBanner('☕', `【${p.name}】喝黑咖啡加速前進！`, '本回合擲骰步數額外 +2！', '#0ea5e9');
             SoundFX.good();
           }
         },
         {
-          icon: '🛑', label: '精準煞車 (-2 步)',
+          icon: '🛑', label: '放慢腳步 (-2 步)',
           effects: [{ text: '👟 本回合步數 -2 (最少 1 格)', tone: 'info' }],
           action: async () => {
             p.stepMod -= 2;
-            await showBroadcastBanner('☕', `【${p.name}】喝黑咖啡冷靜煞車！`, '本回合擲骰步數 -2（最少移動 1 格）！', '#0ea5e9');
+            await showBroadcastBanner('☕', `【${p.name}】喝黑咖啡放慢步調！`, '本回合擲骰步數 -2（最少移動 1 格）！', '#0ea5e9');
             SoundFX.good();
           }
         }
@@ -488,7 +499,7 @@ async function handleRollClick(fromRemote = false) {
   for (let i = 0; i < steps; i++) {
     const next = backward ? (p.tile - 1 + 24) % 24 : (p.tile + 1) % 24;
     const off = getPlayerOffsetOnTile(p.id);
-    const toPos = new THREE.Vector3(tileCoords[next].x + off.x, 0.18, tileCoords[next].z + off.z);
+    const toPos = new THREE.Vector3(tileCoords[next].x + off.x, 0.38, tileCoords[next].z + off.z);
     SoundFX.hop();
     if (NetworkAdapter.isHost()) NetworkAdapter.emitFX('hop', { playerId: p.id, toTile: next, dur: 410, spin: backward });
     await animateHop(p.rig.root, p.rig.root.position.clone(), toPos, 410, backward);
@@ -527,68 +538,7 @@ async function resolveFinalLanding(p) {
     spawnGoldenChest(landedTileId);
   }
 
-  // Interactive 2-Player Manual PK check!
-  const rivals = GameState.players.filter(o => o.id !== p.id && o.tile === landedTileId && landedTileId !== 0);
-  if (rivals.length === 1) {
-    await triggerTilePK(p, rivals[0]);
-    if (await checkWinCondition()) return;
-  } else if (rivals.length > 1) {
-    let chosenRival = rivals[0];
-    await presentEventModal({
-      icon: '⚔️', badge: '最終同格狹路相逢！', title: `與 ${rivals.length} 位對手停在同一格`,
-      desc: '請選擇一位對手進行雙方手動拚骰 PK（每 2 點健康額外 +1 點）！',
-      options: rivals.map(rv => ({
-        icon: '🥊', label: `挑戰 ${rv.name}`,
-        effects: [{ text: `目前肥胖 ${Math.round(rv.obesity)}%`, tone: 'info' }, { text: `❤️ 健康 ${rv.health}/5・🃏 ${rv.cards.length} 張卡`, tone: 'warn' }],
-        action: async () => { chosenRival = rv; }
-      }))
-    }, p);
-    await triggerTilePK(p, chosenRival);
-    if (await checkWinCondition()) return;
-  }
-
   await resolveLandedTile(p, BOARD_TILES[landedTileId]);
-}
-
-/* ==================== INTERACTIVE 2-PLAYER MANUAL PK ==================== */
-async function triggerTilePK(challenger, defender) {
-  SoundFX.pkClash();
-  const cBonus = Math.floor(challenger.health / 2);
-  const dBonus = Math.floor(defender.health / 2);
-
-  const res = await runInteractivePKModal(challenger, defender, cBonus, dBonus);
-  const { cTotal, dTotal } = res;
-
-  if (cTotal === dTotal) {
-    await showBroadcastBanner('🤝', `PK 平手！(${cTotal} vs ${dTotal})`, '雙方勢均力敵，各 -2% 肥胖', '#0ea5e9', 1500);
-    addBattleLog(`⚔️ 【${challenger.name}】與【${defender.name}】手動 PK 平手 (${cTotal} vs ${dTotal})，各 -2%`, 'info');
-    await applyObesityChange(challenger, -2, 'PK平手', 'health', true);
-    await applyObesityChange(defender, -2, 'PK平手', 'health', true);
-    return;
-  }
-
-  const winner = cTotal > dTotal ? challenger : defender;
-  const loser  = cTotal > dTotal ? defender : challenger;
-  let stealText = '額外 -2% 肥胖';
-  if (loser.cards.length > 0 && winner.cards.length < getMaxCards(winner)) {
-    const stolen = loser.cards.splice(Math.floor(Math.random() * loser.cards.length), 1)[0];
-    winner.cards.push(stolen);
-    stealText = `並搶走「${stolen.icon}${stolen.name}」`;
-  }
-  if (GameState.economyEnabled && loser.coins > 0) {
-    const taken = Math.min(SharedGameConfig.ECONOMY.PK_STEAL_COINS, loser.coins);
-    addCoins(loser, -taken, 'PK落敗賠款', true);
-    addCoins(winner, taken, 'PK勝出獎金', true);
-    stealText += ` ＋ 贏得 ${taken} 🪙`;
-  }
-
-  triggerCameraShake(0.42);
-  await showBroadcastBanner('🏆', `PK 勝出：【${winner.name}】(${Math.max(cTotal, dTotal)} vs ${Math.min(cTotal, dTotal)})`, `贏家 -4% ${stealText}・輸家氣到暴食 +4%`, winner.colorHex, 2000);
-  addBattleLog(`⚔️ 【${challenger.name}】(${cTotal}) vs 【${defender.name}】(${dTotal}) → 【${winner.name}】勝出！`, 'warn');
-  await spawnProjectileVFX(winner, loser, 0xe11d48);
-  await applyObesityChange(winner, stealText.includes('額外') ? -6 : -4, '同格PK勝出', 'health');
-  await applyObesityChange(loser, 4, 'PK落敗氣吃');
-  updateHUD();
 }
 
 function animate3DDie(result, fromRemote = false) {
@@ -600,10 +550,10 @@ function animate3DDie(result, fromRemote = false) {
     const step = (now) => {
       const t = Math.min(1, (now - start) / dur);
       const ease = 1 - Math.pow(1 - t, 3);
-      dieMesh.position.y = 1.35 + Math.sin(t * Math.PI) * 3.2;
+      dieMesh.position.y = 1.72 + Math.sin(t * Math.PI) * 3.2;
       dieMesh.rotation.set(faceRot[0] + (1 - ease) * Math.PI * 6, faceRot[1] + (1 - ease) * Math.PI * 5, faceRot[2] + (1 - ease) * Math.PI * 4);
       if (t < 1) requestAnimationFrame(step);
-      else { dieMesh.position.y = 1.35; dieMesh.rotation.set(...faceRot); resolve(); }
+      else { dieMesh.position.y = 1.72; dieMesh.rotation.set(...faceRot); resolve(); }
     };
     requestAnimationFrame(step);
   });
@@ -612,13 +562,31 @@ function animate3DDie(result, fromRemote = false) {
 function animateHop(obj, from, to, dur = 410, spin = false) {
   return new Promise(resolve => {
     const start = performance.now();
+    const dx = to.x - from.x, dz = to.z - from.z;
+    const targetYaw = (Math.hypot(dx, dz) > 0.05) ? Math.atan2(dx, dz) : obj.rotation.y;
     const step = (now) => {
       const t = Math.min(1, (now - start) / dur);
       obj.position.lerpVectors(from, to, t);
       obj.position.y = from.y + Math.sin(t * Math.PI) * 1.15;
-      if (spin) obj.rotation.y = t * Math.PI * 2;
+      obj.rotation.y = spin ? (targetYaw + t * Math.PI * 2) : targetYaw;
+      // Animate articulated legs during hop!
+      const owner = GameState.players.find(pl => pl.rig && pl.rig.root === obj);
+      if (owner && owner.rig.leftLeg && owner.rig.rightLeg) {
+        const stride = Math.sin(t * Math.PI) * 0.65;
+        owner.rig.leftLeg.rotation.x = stride;
+        owner.rig.rightLeg.rotation.x = -stride;
+      }
       if (t < 1) requestAnimationFrame(step);
-      else { obj.position.copy(to); obj.rotation.y = 0; resolve(); }
+      else {
+        obj.position.copy(to);
+        obj.rotation.y = targetYaw;
+        const owner = GameState.players.find(pl => pl.rig && pl.rig.root === obj);
+        if (owner && owner.rig.leftLeg && owner.rig.rightLeg) {
+          owner.rig.leftLeg.rotation.x = 0;
+          owner.rig.rightLeg.rotation.x = 0;
+        }
+        resolve();
+      }
     };
     requestAnimationFrame(step);
   });

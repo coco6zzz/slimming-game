@@ -74,7 +74,7 @@ async function devTestOverlapSelect() {
   others.slice(0, 2).forEach(o => {
     o.tile = targetTile;
     const off = getPlayerOffsetOnTile(o.id);
-    o.rig.root.position.set(tileCoords[targetTile].x + off.x, 0.18, tileCoords[targetTile].z + off.z);
+    o.rig.root.position.set(tileCoords[targetTile].x + off.x, 0.38, tileCoords[targetTile].z + off.z);
   });
   updateHUD();
   const picked = await selectTargetIn3D(p, '除錯：同格重疊選角', `已將兩位對手移至 #${targetTile}，請點擊該格測試重疊選擇盤！`);
@@ -90,12 +90,6 @@ function devJumpToLastPlayer() {
 }
 
 async function devTriggerGlobalEvent() { await triggerRandomGlobalEvent(); }
-
-async function devTestPK() {
-  const p = GameState.players[GameState.activeIdx];
-  const rival = GameState.players.find(x => x.id !== p.id);
-  if (p && rival) await triggerTilePK(p, rival);
-}
 
 function devApplyWeakness() {
   const p = GameState.players[GameState.activeIdx];
@@ -123,7 +117,7 @@ async function devTeleportTile(tileId) {
   if (!p) return;
   p.tile = tileId;
   const off = getPlayerOffsetOnTile(p.id);
-  p.rig.root.position.set(tileCoords[tileId].x + off.x, 0.18, tileCoords[tileId].z + off.z);
+  p.rig.root.position.set(tileCoords[tileId].x + off.x, 0.38, tileCoords[tileId].z + off.z);
   updateHUD();
   await resolveFinalLanding(p);
 }
@@ -149,13 +143,13 @@ function devGiveCard(idx) {
 function runAutoSmokeTest() {
   const checks = [
     ['24 格棋盤設定完整', BOARD_TILES.length === 24],
-    ['13 種道具卡（含反彈鏡/換位/偷牌）', ITEM_CARDS.length === 13],
+    ['14 種純主題生活道具卡完整', ITEM_CARDS.length === 14],
     ['4 大角色天賦 & 3 種 AI 流派', TALENTS.length === 4 && AI_PROFILES.length === 3],
     ['8 種快捷表情彈幕', EMOTES.length === 8],
     ['18 命運 + 10 全場突發事件', FATE_EVENTS.length === 18 && GLOBAL_EVENTS.length === 10],
     ['3D 場景/骰子/雙黃金寶箱就緒', Boolean(scene && camera && renderer && dieMesh && chestMeshes.length === 2)],
     ['黃金寶箱已生成', GameState.chestTiles.length >= 1],
-    ['雙人手動 PK / 計時器 / AI 引擎就緒', typeof runInteractivePKModal === 'function' && typeof startTurnTimer === 'function' && typeof AIEngine === 'object']
+    ['Models3D 建模工坊 / 計時器 / AI 引擎就緒', typeof Models3D === 'object' && typeof startTurnTimer === 'function' && typeof AIEngine === 'object']
   ];
   const out = checks.map(([name, ok]) => `${ok ? '[PASS]' : '[FAIL]'} ${name}`).join('\n');
   document.getElementById('dev-smoke-out').textContent = out;

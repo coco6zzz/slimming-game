@@ -227,72 +227,61 @@ const FATE_EVENTS = [
     }
   },
   {
-    type: 'choice', title: '向第一名下戰帖：體能拚骰！', icon: '⚔️',
-    desc: '直接挑戰目前肥胖值最低的領先者！贏了大瘦 7% 並讓對方 +5%！',
+    type: 'choice', title: '辦公室下午茶雞排珍奶團購', icon: '🧋',
+    desc: '同事揪團訂罪惡下午茶！你要自律改喝無糖綠，還是順手請場上一位對手喝全糖珍奶？',
     options: [
       {
-        icon: '⚔️', label: '熱血下戰帖！',
-        effects: [{ text: '🎲 ≥4 勝出：自己 -7%、對手 +5%', tone: 'good' }, { text: '💥 ≤3 落敗：自己 +4%', tone: 'bad' }],
+        icon: '🍵', label: '自律婉拒改喝無糖綠',
+        effects: [{ text: '📉 -2% 肥胖', tone: 'good' }, { text: '❤️ +1 健康度', tone: 'good' }],
         action: async (p) => {
-          const leader = [...GameState.players].filter(x => x.id !== p.id).sort((a, b) => a.obesity - b.obesity)[0];
-          if (!leader) return;
-          const ok = await runInteractiveDiceCheck(p, {
-            title: `挑戰領先者【${leader.name}】`, desc: '擲出 4～6 點即可逆襲領先者！',
-            threshold: 4, successText: `逆襲成功！你 -7%、${leader.short} +5%`, failText: '挑戰失敗！自損 +4% 肥胖'
-          });
-          if (ok) {
-            await showBroadcastBanner('⚔️', `【${p.name}】成功逆襲第一名！`, `自己 -7%・【${leader.name}】+5%`, '#10b981');
-            await spawnProjectileVFX(p, leader, 0xf43f5e);
-            await applyObesityChange(p, -7, '逆襲第一名', 'health');
-            await applyObesityChange(leader, 5, '遭挑戰逆襲');
-          } else {
-            await showBroadcastBanner('💥', `【${p.name}】挑戰領先者失敗！`, '+4% 肥胖', '#f43f5e');
-            await applyObesityChange(p, 4, '挑戰失敗');
-          }
+          await showBroadcastBanner('🍵', `【${p.name}】婉拒下午茶誘惑！`, '-2% 肥胖・+1 健康度', '#10b981');
+          addHealth(p, 1, '婉拒下午茶');
+          await applyObesityChange(p, -2, '改喝無糖綠', 'health');
         }
       },
       {
-        icon: '🧘', label: '先穩紮穩打不挑釁',
-        effects: [{ text: '❤️ +1 健康度', tone: 'good' }],
+        icon: '🧋', label: '順手請對手喝全糖珍奶 (3D選角)',
+        effects: [{ text: '🎯 目標對手 +5% 肥胖', tone: 'warn' }, { text: '🃏 自己抽 1 張卡', tone: 'info' }],
         action: async (p) => {
-          await showBroadcastBanner('🧘', `【${p.name}】沉住氣穩健修煉`, '+1 健康度', '#10b981');
-          addHealth(p, 1, '沉著冷靜'); SoundFX.good(); await sleep(700);
+          const target = p.isAI
+            ? AIEngine.pickBestTarget(p, 'prank')
+            : await selectTargetIn3D(p, '🧋 辦公室團購請客', '點選一名玩家，熱情請他喝一杯全糖珍奶！');
+          if (target) {
+            await spawnProjectileVFX(p, target, 0xf43f5e);
+            if (target.regiftShield) {
+              target.regiftShield = false;
+              SoundFX.regift();
+              await showBroadcastBanner('🙅', `【${target.name}】禮貌婉拒並轉送回來！`, `「我飲控中，這杯還你！」【${p.name}】反喝 +5% 肥胖！`, '#a855f7');
+              await spawnProjectileVFX(target, p, 0xc084fc);
+              await applyObesityChange(p, 5, '珍奶被婉拒轉回');
+            } else {
+              await showBroadcastBanner('🧋', `【${p.name}】熱情請【${target.name}】喝下午茶！`, `【${target.name}】+5% 肥胖・【${p.name}】抽 1 張卡`, '#f43f5e');
+              giveRandomCard(p);
+              await applyObesityChange(target, 5, '被請喝下午茶珍奶');
+            }
+          }
         }
       }
     ]
   },
   {
-    type: 'choice', title: '神秘「脂肪轉移儀」實驗', icon: '⚡',
-    desc: '科學家借你一台實驗儀器，可以把身上的熱量直接射給場上一名對手！',
+    type: 'choice', title: '社區健康講座：瘦瘦針與停藥管理', icon: '🩺',
+    desc: '專科醫師分享正確減重與避免停藥復胖的秘訣，現場還發放健康禮包！',
     options: [
       {
-        icon: '🎯', label: '啟動轉移儀 (3D選角)',
-        effects: [{ text: '📉 自己 -5% 肥胖', tone: 'good' }, { text: '📈 目標對手 +5% 肥胖', tone: 'bad' }],
+        icon: '📋', label: '認真聽講做筆記',
+        effects: [{ text: '❤️ +1 健康度', tone: 'good' }, { text: '🩺 清除反彈期與所有異常', tone: 'info' }],
         action: async (p) => {
-          const target = await selectTargetIn3D(p, '⚡ 脂肪轉移儀', '請在 3D 場上點選一名對手，將 5% 肥胖值轉移給他！');
-          if (target) {
-            if (target.mirrorShield) {
-              target.mirrorShield = false;
-              SoundFX.mirror();
-              await showBroadcastBanner('🪞', `【${target.name}】熱量反彈鏡發動！`, `反彈【${p.name}】的脂肪轉移儀！攻擊者反吃 +5% 肥胖！`, '#a855f7');
-              await spawnProjectileVFX(p, target, 0xa855f7);
-              await spawnProjectileVFX(target, p, 0xc084fc);
-              triggerCameraShake(0.4);
-              await applyObesityChange(p, 5, '遭反彈脂肪轉移');
-            } else {
-              await showBroadcastBanner('⚡', `【${p.name}】啟動脂肪轉移儀！`, `將 5% 肥胖轉移給【${target.name}】！`, '#a855f7');
-              await spawnProjectileVFX(p, target, 0xa855f7);
-              await applyObesityChange(p, -5, '脂肪轉移出');
-              await applyObesityChange(target, 5, '遭轉移脂肪');
-            }
-          }
+          p.reboundTurns = 0; p.weakTurns = 0; p.blurredTurns = 0;
+          await showBroadcastBanner('🩺', `【${p.name}】掌握正確停藥管理！`, '+1 健康度・解除反彈期與異常狀態', '#10b981');
+          addHealth(p, 1, '健康講座'); SoundFX.good(); await sleep(750);
         }
       },
       {
-        icon: '🔬', label: '拆解換取道具補給',
-        effects: [{ text: '🃏 +2 道具卡', tone: 'info' }],
+        icon: '🎁', label: '領取現場健康補給包',
+        effects: [{ text: '🃏 獲得 2 張道具卡', tone: 'info' }],
         action: async (p) => {
-          await showBroadcastBanner('🔬', `【${p.name}】拆解儀器獲得補給！`, '獲得 2 張道具卡', '#0ea5e9');
+          await showBroadcastBanner('🎁', `【${p.name}】領走滿滿健康補給包！`, '獲得 2 張互動道具卡', '#0ea5e9');
           giveRandomCard(p); giveRandomCard(p); SoundFX.good(); await sleep(700);
         }
       }
@@ -465,7 +454,7 @@ const GLOBAL_EVENTS = [
         for (let s = 0; s < 2; s++) {
           const next = (pl.tile + 1) % 24;
           const off = getPlayerOffsetOnTile(pl.id);
-          const toPos = new THREE.Vector3(tileCoords[next].x + off.x, 0.18, tileCoords[next].z + off.z);
+          const toPos = new THREE.Vector3(tileCoords[next].x + off.x, 0.38, tileCoords[next].z + off.z);
           SoundFX.hop();
           if (NetworkAdapter.isHost()) NetworkAdapter.emitFX('hop', { playerId: pl.id, toTile: next, dur: 240, spin: false });
           await animateHop(pl.rig.root, pl.rig.root.position.clone(), toPos, 240, false);

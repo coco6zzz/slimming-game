@@ -200,3 +200,17 @@ html.dark .emote-bubble { background: #1e293b; color: #f8fafc; border-color: #34
   #ev-options { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 8px !important; margin-top: 8px !important; }
   .option-card { padding: 8px !important; }
 }
+
+/* v3.0 Premium Spring Modal & Surface Micro-Interactions */
+@keyframes modalPopIn {
+  from { opacity: 0; transform: translateY(14px) scale(0.96); }
+  to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+#event-modal:not(.hidden) .glass-panel,
+#dice-check-modal:not(.hidden) .glass-panel,
+#roulette-modal:not(.hidden) .glass-panel,
+#inspector-modal:not(.hidden) .glass-panel,
+#tutorial-modal:not(.hidden) .glass-panel,
+#gameover-modal:not(.hidden) .glass-panel {
+  animation: modalPopIn 0.24s cubic-bezier(.22,1,.36,1);
+}

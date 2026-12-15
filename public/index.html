@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>瘦身大作戰：瘦瘦針與健康的博弈 v2.0（線上 3D 對戰全套升級版）</title>
+  <title>瘦身大作戰：瘦瘦針與健康的博弈 v3.0（3D 精品微縮沙盤・生活主題互動版）</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script>tailwind.config = { darkMode: 'class' };</script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
@@ -54,17 +54,17 @@
     <div class="glass-panel rounded-2xl sm:rounded-3xl w-full max-w-2xl p-4 sm:p-6 my-auto max-h-[94dvh] overflow-y-auto">
       <div class="flex items-start justify-between gap-2.5 mb-3">
         <div class="min-w-0">
-          <span class="inline-block px-2.5 py-0.5 rounded-full bg-emerald-500 text-white text-[11px] font-black tracking-wider mb-1">v2.0 全套升級・2～6 人 3D 線上對戰</span>
+          <span class="inline-block px-2.5 py-0.5 rounded-full bg-emerald-500 text-white text-[11px] font-black tracking-wider mb-1">v3.0 3D 精品建模升級・2～6 人線上互動桌遊</span>
           <h1 class="text-xl sm:text-2xl md:text-3xl font-black text-main leading-tight">瘦身大作戰：瘦瘦針與健康的博弈</h1>
-          <p class="text-[11px] sm:text-xs font-bold text-sub mt-0.5">天賦選角・雙人手動PK・最後2回雙寶箱・AI補位・13張互動神卡</p>
+          <p class="text-[11px] sm:text-xs font-bold text-sub mt-0.5">24 格專屬微縮建築・可動 Q 版天賦造型・14 張生活陷害與飲控卡・最後 2 回雙寶箱</p>
         </div>
         <button onclick="openTutorialModal()" class="btn-game shrink-0 px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-xl sm:rounded-2xl bg-sky-500 text-white text-xs font-black shadow">📖 規則</button>
       </div>
 
       <!-- Mode Tabs -->
       <div class="flex gap-1.5 bg-sub p-1 rounded-2xl border bd-main mb-3">
-        <button id="lobby-tab-online" onclick="switchLobbyTab('online')" class="flex-1 py-2 rounded-xl bg-emerald-500 text-white text-xs sm:text-sm font-black shadow">🌐 線上多人對戰</button>
-        <button id="lobby-tab-local" onclick="switchLobbyTab('local')" class="flex-1 py-2 rounded-xl text-sub text-xs sm:text-sm font-black">💻 單機／人機對戰</button>
+        <button id="lobby-tab-online" onclick="switchLobbyTab('online')" class="flex-1 py-2 rounded-xl bg-emerald-500 text-white text-xs sm:text-sm font-black shadow">🌐 線上多人開房</button>
+        <button id="lobby-tab-local" onclick="switchLobbyTab('local')" class="flex-1 py-2 rounded-xl text-sub text-xs sm:text-sm font-black">💻 單機／AI 同樂</button>
       </div>
 
       <!-- ========== TAB 1: ONLINE MULTIPLAYER ========== -->
@@ -115,7 +115,7 @@
                   class="mt-2.5 w-full px-3 py-2 rounded-xl bg-sub border bd-main text-base font-black tracking-widest text-center text-sky-600 dark:text-sky-400 focus:outline-none focus:border-sky-500" />
               </div>
               <button onclick="NetworkAdapter.joinRoom()" class="btn-game w-full py-2.5 rounded-xl bg-gradient-to-r from-sky-500 to-indigo-500 text-white text-sm font-black shadow">
-                🚀 加入對戰房間
+                🚀 加入遊戲房間
               </button>
             </div>
           </div>
@@ -157,7 +157,7 @@
                 <span class="text-xs font-black text-main">🤖 一鍵加入 AI 補位</span>
                 <div class="flex gap-1.5 flex-wrap">
                   <button onclick="NetworkAdapter.addAIBot('gym')" class="btn-game px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300 text-[11px] font-black">+🏋️健身AI</button>
-                  <button onclick="NetworkAdapter.addAIBot('drug')" class="btn-game px-2.5 py-1 rounded-lg bg-purple-100 text-purple-800 dark:bg-purple-900/40 dark:text-purple-300 text-[11px] font-black">+💉賭徒AI</button>
+                  <button onclick="NetworkAdapter.addAIBot('drug')" class="btn-game px-2.5 py-1 rounded-lg bg-purple-100 text-purple-800 dark:bg-purple-900/40 dark:text-purple-300 text-[11px] font-black">+💉針劑AI</button>
                   <button onclick="NetworkAdapter.addAIBot('hybrid')" class="btn-game px-2.5 py-1 rounded-lg bg-sky-100 text-sky-800 dark:bg-sky-900/40 dark:text-sky-300 text-[11px] font-black">+⚖️雙軌AI</button>
                 </div>
               </div>
@@ -234,7 +234,7 @@
         </div>
 
         <button onclick="startGameFromSetup()" class="btn-game w-full py-3 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 text-white text-base font-black shadow-lg">
-          🚀 開啟單機／人機 3D 對戰！
+          🚀 進入 3D 微縮公園開玩！
         </button>
       </div>
     </div>
@@ -326,7 +326,7 @@
             <button onclick="devTestOverlapSelect()" class="btn-game py-1 rounded bg-rose-600 font-bold">👥 測重疊選角</button>
             <button onclick="devJumpToLastPlayer()" class="btn-game py-1 rounded bg-teal-600 font-bold">⏩ 跳末位玩家</button>
             <button onclick="devTriggerGlobalEvent()" class="btn-game py-1 rounded bg-orange-600 font-bold">🌍 測全場事件</button>
-            <button onclick="devTestPK()" class="btn-game py-1 rounded bg-red-600 font-bold">⚔️ 測手動PK</button>
+            <button onclick="devGiveCard(6)" class="btn-game py-1 rounded bg-purple-600 font-bold">🙅 塞婉拒護罩</button>
             <button onclick="devApplyWeakness()" class="btn-game py-1 rounded bg-pink-600 font-bold">🤮 測虛弱狀態</button>
             <button onclick="devRespawnChest()" class="btn-game py-1 rounded bg-amber-600 font-bold">🎁 生雙黃金箱</button>
           </div>
@@ -341,7 +341,7 @@
           <div id="dev-fates-grid" class="grid grid-cols-2 gap-1"></div>
         </div>
         <div class="glass-card p-2.5 rounded-2xl">
-          <div class="font-black text-sub mb-1.5">🃏 塞入 13 種道具卡</div>
+          <div class="font-black text-sub mb-1.5">🃏 塞入 14 種生活道具卡</div>
           <div id="dev-cards-list" class="space-y-1"></div>
         </div>
         <div class="glass-card p-2.5 rounded-2xl">
@@ -419,40 +419,6 @@
     </div>
   </div>
 
-  <!-- ==================== INTERACTIVE 2-PLAYER MANUAL PK MODAL ==================== -->
-  <div id="pk-modal" class="hidden fixed inset-0 z-[58] flex items-center justify-center p-3 bg-slate-900/65 backdrop-blur-sm">
-    <div class="glass-panel rounded-3xl w-full max-w-md p-5 text-center border-2 border-rose-500 max-h-[92dvh] overflow-y-auto">
-      <div class="text-xs font-black text-rose-600 dark:text-rose-400 tracking-wider">⚔️ 同格狹路相逢・手動拚骰 PK</div>
-      <div id="pk-status" class="text-sm sm:text-base font-black text-main mt-1">由進攻方先擲骰！</div>
-
-      <div class="grid grid-cols-2 gap-2.5 my-4">
-        <div class="glass-card rounded-2xl p-3 space-y-1">
-          <div class="text-[10px] font-black text-rose-500">⚔️ 進攻方</div>
-          <div class="flex items-center justify-center gap-1.5">
-            <span id="pk-c-dot" class="w-3 h-3 rounded-full bg-rose-500"></span>
-            <span id="pk-c-name" class="text-xs sm:text-sm font-black text-main truncate">玩家 1</span>
-          </div>
-          <div id="pk-c-bonus" class="text-[11px] font-bold text-emerald-600 dark:text-emerald-400">❤️0 (+0點)</div>
-          <div id="pk-c-score" class="text-base sm:text-lg font-black text-main pt-1">待擲骰</div>
-        </div>
-        <div class="glass-card rounded-2xl p-3 space-y-1">
-          <div class="text-[10px] font-black text-sky-500">🛡️ 防守方</div>
-          <div class="flex items-center justify-center gap-1.5">
-            <span id="pk-d-dot" class="w-3 h-3 rounded-full bg-sky-500"></span>
-            <span id="pk-d-name" class="text-xs sm:text-sm font-black text-main truncate">玩家 2</span>
-          </div>
-          <div id="pk-d-bonus" class="text-[11px] font-bold text-emerald-600 dark:text-emerald-400">❤️0 (+0點)</div>
-          <div id="pk-d-score" class="text-base sm:text-lg font-black text-main pt-1">待擲骰</div>
-        </div>
-      </div>
-
-      <p class="text-[11px] font-bold text-sub mb-3">贏家 -4% 肥胖並搶 1 張卡（無卡再 -2%）｜輸家氣到 +4%</p>
-      <button id="pk-roll-btn" class="btn-game w-full py-3.5 rounded-2xl bg-gradient-to-r from-rose-500 to-orange-500 text-white text-sm sm:text-base font-black shadow-lg">
-        🎲 點擊擲骰！
-      </button>
-    </div>
-  </div>
-
   <!-- ==================== INTERACTIVE DICE CHECK MODAL ==================== -->
   <div id="dice-check-modal" class="hidden fixed inset-0 z-[58] flex items-center justify-center p-3 bg-slate-900/60 backdrop-blur-sm">
     <div class="glass-panel rounded-3xl w-full max-w-md p-5 text-center max-h-[92dvh] overflow-y-auto">
@@ -511,7 +477,7 @@
     <div class="glass-panel rounded-2xl sm:rounded-3xl w-full max-w-3xl max-h-[90dvh] flex flex-col overflow-hidden">
       <div class="flex items-center justify-between p-3.5 sm:p-4 border-b bd-main">
         <div>
-          <h2 class="text-base sm:text-xl font-black text-main">📖 玩法與規則詳細教學（v2.0 全套版）</h2>
+          <h2 class="text-base sm:text-xl font-black text-main">📖 玩法與規則詳細教學（v3.0 生活主題版）</h2>
           <p class="text-[11px] sm:text-xs font-bold text-mute">遊戲中隨時可查看，關閉後無縫繼續對局</p>
         </div>
         <button onclick="closeTutorialModal()" class="btn-game w-8 h-8 rounded-full bg-sub text-main font-black shrink-0">✕</button>
@@ -520,7 +486,7 @@
         <button onclick="switchTutorialTab(0)" data-tt="0" class="tt-btn shrink-0 px-3 py-1.5 rounded-xl bg-emerald-500 text-white text-xs font-black">🎯 核心與新機制</button>
         <button onclick="switchTutorialTab(1)" data-tt="1" class="tt-btn shrink-0 px-3 py-1.5 rounded-xl glass-card text-sub text-xs font-black">🎭 天賦 & 路線</button>
         <button onclick="switchTutorialTab(2)" data-tt="2" class="tt-btn shrink-0 px-3 py-1.5 rounded-xl glass-card text-sub text-xs font-black">🗺️ 24 格總覽</button>
-        <button onclick="switchTutorialTab(3)" data-tt="3" class="tt-btn shrink-0 px-3 py-1.5 rounded-xl glass-card text-sub text-xs font-black">🃏 13 張道具卡</button>
+        <button onclick="switchTutorialTab(3)" data-tt="3" class="tt-btn shrink-0 px-3 py-1.5 rounded-xl glass-card text-sub text-xs font-black">🃏 14 張生活卡</button>
         <button onclick="switchTutorialTab(4)" data-tt="4" class="tt-btn shrink-0 px-3 py-1.5 rounded-xl glass-card text-sub text-xs font-black">🚀 快速上手</button>
       </div>
       <div id="tutorial-body" class="p-3.5 sm:p-4 overflow-y-auto flex-1 space-y-3 text-sm"></div>
@@ -564,6 +530,7 @@
   <script src="./js/soundEngine.js"></script>
   <script src="./js/networkAdapter.js"></script>
   <script src="./js/eventsData.js"></script>
+  <script src="./js/models3d.js"></script>
   <script src="./js/board3d.js"></script>
   <script src="./js/aiEngine.js"></script>
   <script src="./js/gameCore.js"></script>

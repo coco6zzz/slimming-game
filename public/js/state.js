@@ -27,8 +27,8 @@ const GameState = {
     { name: '玩家 1', talent: 'coach',  isAI: false, aiStyle: null },
     { name: '玩家 2', talent: 'zen',    isAI: false, aiStyle: null },
     { name: '健身狂 AI', talent: 'coach', isAI: true,  aiStyle: 'gym' },
-    { name: '猛健樂 AI', talent: 'vip',   isAI: true,  aiStyle: 'drug' },
-    { name: '雙軌 AI',   talent: 'tycoon', isAI: true, aiStyle: 'hybrid' },
+    { name: '針劑流 AI', talent: 'vip',   isAI: true,  aiStyle: 'drug' },
+    { name: '雙軌派 AI',   talent: 'tycoon', isAI: true, aiStyle: 'hybrid' },
     { name: '玩家 6', talent: 'zen',    isAI: false, aiStyle: null }
   ]
 };

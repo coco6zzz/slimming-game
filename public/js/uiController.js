@@ -191,9 +191,9 @@ function buildPlayersIntoScene(playerConfigs) {
 
   playerConfigs.forEach((cfg, i) => {
     const preset = TEAM_PRESETS[i % TEAM_PRESETS.length];
-    const rig = createCharacterRig(preset.color, i);
+    const rig = createCharacterRig(preset.color, i, cfg.talent || 'coach');
     const off = getPlayerOffsetOnTile(i);
-    rig.root.position.set(tileCoords[0].x + off.x, 0.18, tileCoords[0].z + off.z);
+    rig.root.position.set(tileCoords[0].x + off.x, 0.38, tileCoords[0].z + off.z);
 
     const np = document.createElement('div');
     np.className = 'np-badge';
@@ -234,7 +234,7 @@ function buildPlayersIntoScene(playerConfigs) {
       stepMod: 0,
       sideEffectShield: false,
       foodShield: false,
-      mirrorShield: false,
+      regiftShield: false,
       doubleStepUsed: false,
       injectionsUsed: 0,
       sideEffectsHit: 0,
@@ -287,7 +287,7 @@ function startGameFromSetup() {
 
   initDevPanel();
   spawnGoldenChest(0, 1);
-  addBattleLog(`🚀 單機對戰開始！${GameState.maxRounds} 回合・初始 80% ➜ 目標 ≤ 10%${GameState.economyEnabled ? '・🪙 金幣經濟開啟' : ''}！`, 'info');
+  addBattleLog(`🚀 單機模式開始！${GameState.maxRounds} 回合・初始 80% ➜ 目標 ≤ 10%${GameState.economyEnabled ? '・🪙 金幣經濟開啟' : ''}！`, 'info');
   updateHUD();
   runTurnPipeline();
 }
@@ -319,7 +319,7 @@ function startOnlineGameScene(rosterPlayers, isHost, isReconnect = false) {
   if (isHost && !isReconnect) {
     dealInitialCards();
     spawnGoldenChest(0, 1);
-    addBattleLog(`🌐 線上對戰開始！共 ${GameState.players.length} 位玩家、${GameState.maxRounds} 回合${GameState.economyEnabled ? '・🪙 金幣經濟開啟' : ''}！`, 'info');
+    addBattleLog(`🌐 線上局開始！共 ${GameState.players.length} 位玩家、${GameState.maxRounds} 回合${GameState.economyEnabled ? '・🪙 金幣經濟開啟' : ''}！`, 'info');
     updateHUD();
     runTurnPipeline();
   } else {
@@ -334,7 +334,6 @@ function returnToOnlineWaitingRoom() {
   document.getElementById('gameover-modal').classList.add('hidden');
   document.getElementById('event-modal').classList.add('hidden');
   document.getElementById('dice-check-modal').classList.add('hidden');
-  document.getElementById('pk-modal').classList.add('hidden');
   document.getElementById('roulette-modal').classList.add('hidden');
   document.getElementById('game-hud').classList.add('hidden');
   document.getElementById('setup-modal').classList.remove('hidden');
@@ -357,7 +356,7 @@ function resetToLocalLobby() {
 function buildStatusPillsHTML(p) {
   const pills = [];
   if (p.combo >= 2) pills.push(`<span class="chip chip-warn">🔥 連擊x${p.combo}</span>`);
-  if (p.mirrorShield) pills.push(`<span class="chip chip-purple">🪞 反彈鏡</span>`);
+  if (p.regiftShield) pills.push(`<span class="chip chip-purple">🙅 婉拒護罩</span>`);
   if (p.dotTurns > 0) pills.push(`<span class="chip chip-purple">💉 ${p.dotName}(${p.dotTurns}回:-${p.dotAmount}%)</span>`);
   if (p.reboundTurns > 0) pills.push(`<span class="chip chip-bad">⚠️ 反彈期(${p.reboundTurns}回)</span>`);
   if (p.weakActiveThisTurn) pills.push(`<span class="chip chip-bad">🤮 虛弱(禁卡/限1步)</span>`);
@@ -390,7 +389,7 @@ function updateHUD() {
 
   GameState.players.forEach(pl => {
     const meTag = (isOnline && pl.id === mySeat) ? '⭐' : '';
-    const mirTag = pl.mirrorShield ? '🪞' : '';
+    const mirTag = pl.regiftShield ? '🙅' : '';
     pl.nameplateEl.innerHTML = `<span class="w-2 h-2 rounded-full" style="background:${pl.colorHex}"></span><span>${meTag}${pl.short}${mirTag}</span><span class="text-amber-300">${Math.round(pl.obesity)}%</span>`;
   });
 
@@ -687,111 +686,6 @@ function renderRemoteEventModal(payload) {
   });
 }
 
-/* ==================== INTERACTIVE 2-PLAYER MANUAL PK MODAL ==================== */
-function renderPKModalDOM({ cName, cColor, cHealth, cBonus, dName, dColor, dHealth, dBonus, cRoll, dRoll, step, canRollNow, activeRollerName, onRoll }) {
-  const modal = document.getElementById('pk-modal');
-  document.getElementById('pk-c-name').textContent = cName;
-  document.getElementById('pk-c-dot').style.background = cColor;
-  document.getElementById('pk-c-bonus').textContent = `❤️${cHealth} (+${cBonus}點)`;
-  document.getElementById('pk-c-score').textContent = cRoll !== null ? `${cRoll} + ${cBonus} = ${cRoll + cBonus}` : '待擲骰';
-
-  document.getElementById('pk-d-name').textContent = dName;
-  document.getElementById('pk-d-dot').style.background = dColor;
-  document.getElementById('pk-d-bonus').textContent = `❤️${dHealth} (+${dBonus}點)`;
-  document.getElementById('pk-d-score').textContent = dRoll !== null ? `${dRoll} + ${dBonus} = ${dRoll + dBonus}` : '待擲骰';
-
-  const status = document.getElementById('pk-status');
-  const btn = document.getElementById('pk-roll-btn');
-
-  if (step === 'done') {
-    const ct = cRoll + cBonus, dt = dRoll + dBonus;
-    status.textContent = ct === dt ? `🤝 平手！(${ct} vs ${dt})` : (ct > dt ? `🏆 【${cName}】進攻獲勝！` : `🛡️ 【${dName}】反擊獲勝！`);
-    btn.disabled = true;
-    btn.textContent = '✨ 結算對決結果中…';
-  } else {
-    status.textContent = step === 'challenger'
-      ? `⚔️ 第一棒：由進攻方【${cName}】按骰！`
-      : `🛡️ 第二棒：由防守方【${dName}】按骰反擊！`;
-    btn.disabled = !canRollNow;
-    btn.textContent = canRollNow
-      ? (step === 'challenger' ? `🎲 【${cName}】點我進攻擲骰！` : `🛡️ 【${dName}】點我反擊擲骰！`)
-      : `⏳ 等待【${activeRollerName}】擲骰…`;
-    btn.onclick = canRollNow ? onRoll : null;
-  }
-
-  modal.classList.remove('hidden');
-}
-
-function runInteractivePKModal(challenger, defender, cBonus, dBonus) {
-  return new Promise(async (resolve) => {
-    const baseData = {
-      cId: challenger.id, cName: challenger.name, cColor: challenger.colorHex, cHealth: challenger.health, cBonus,
-      dId: defender.id,   dName: defender.name,   dColor: defender.colorHex,   dHealth: defender.health,   dBonus
-    };
-
-    const waitOneRoll = (roller, step, curCRoll) => new Promise((resRoll) => {
-      const canAct = NetworkAdapter.canControl(roller.id);
-      let done = false;
-      const execRoll = async () => {
-        if (done) return;
-        done = true;
-        stopTurnTimer();
-        NetworkAdapter.clearPromptHandler();
-        const btn = document.getElementById('pk-roll-btn');
-        if (btn) { btn.disabled = true; btn.textContent = '🎲 3D 骰子翻滾中…'; }
-        const val = GameState.devLockedDice > 0 ? GameState.devLockedDice : (Math.floor(Math.random() * 6) + 1);
-        await animate3DDie(val);
-        resRoll(val);
-      };
-
-      const statePayload = { ...baseData, cRoll: curCRoll, dRoll: null, step, activeRollerId: roller.id, activeRollerName: roller.name };
-      renderPKModalDOM({ ...statePayload, canRollNow: canAct, onRoll: execRoll });
-      if (NetworkAdapter.isHost()) {
-        NetworkAdapter.emitFX(step === 'challenger' ? 'pkOpen' : 'pkUpdate', statePayload);
-        if (!canAct && !roller.isAI) {
-          NetworkAdapter.registerPromptHandler(roller.id, (actionType) => {
-            if (actionType === 'pkRoll') execRoll();
-          });
-        }
-      }
-
-      if (roller.isAI) {
-        setTimeout(() => execRoll(), 950);
-      } else {
-        startTurnTimer(() => execRoll(), Math.min(15, GameState.turnTimerSec || 15));
-      }
-    });
-
-    const cRoll = await waitOneRoll(challenger, 'challenger', null);
-    await sleep(300);
-    const dRoll = await waitOneRoll(defender, 'defender', cRoll);
-
-    const finalPayload = { ...baseData, cRoll, dRoll, step: 'done', activeRollerId: -1, activeRollerName: '' };
-    renderPKModalDOM({ ...finalPayload, canRollNow: false, onRoll: null });
-    if (NetworkAdapter.isHost()) NetworkAdapter.emitFX('pkUpdate', finalPayload);
-    await sleep(1100);
-    document.getElementById('pk-modal').classList.add('hidden');
-    if (NetworkAdapter.isHost()) NetworkAdapter.emitFX('pkClose');
-
-    resolve({ cRoll, dRoll, cTotal: cRoll + cBonus, dTotal: dRoll + dBonus });
-  });
-}
-
-function renderRemotePKModal(payload) {
-  const canRoll = payload.step !== 'done' && NetworkAdapter.canControl(payload.activeRollerId);
-  renderPKModalDOM({
-    ...payload,
-    canRollNow: canRoll,
-    onRoll: () => {
-      const btn = document.getElementById('pk-roll-btn');
-      if (btn) { btn.disabled = true; btn.textContent = '🎲 送出擲骰…'; }
-      SoundFX.click();
-      NetworkAdapter.sendAction('pkRoll');
-    }
-  });
-}
-function updateRemotePKModal(payload) { renderRemotePKModal(payload); }
-
 /* ==================== INTERACTIVE DICE CHECK MODAL (AI + TIMER + SYNC) ==================== */
 function runInteractiveDiceCheck(player, { title, desc, threshold, successText, failText }) {
   return new Promise((resolve) => {
@@ -1061,8 +955,8 @@ function switchTutorialTab(idx) {
           <p class="text-xs font-bold text-sub leading-relaxed">倒數 2 回合自動空降 <b>2 座黃金寶箱</b>！精準踩停立刻 -6% 肥胖、+1 健康、抽 1 卡（金幣模式 +4 🪙）。</p>
         </div>
         <div class="glass-card rounded-2xl p-3">
-          <div class="font-black text-rose-600 dark:text-rose-400 mb-1">⚔️ 雙方手動按骰 PK</div>
-          <p class="text-xs font-bold text-sub leading-relaxed">最終落點與對手同格（非起點），由進攻方與防守方輪流親自按骰拚點（每 2 ❤️ +1 點），贏家瘦身並搶牌！</p>
+          <div class="font-black text-rose-600 dark:text-rose-400 mb-1">🧋 生活化美食陷害 & 🙅 禮貌婉拒</div>
+          <p class="text-xs font-bold text-sub leading-relaxed">用全糖珍奶、提拉米蘇、宵夜放毒、推坑追劇或偷換便當來干擾領先者；也能張開「🙅 禮貌婉拒轉送」微笑把熱量送回給對方！</p>
         </div>
         <div class="glass-card rounded-2xl p-3">
           <div class="font-black text-orange-600 dark:text-orange-400 mb-1">🔥 燃脂連擊 & 🤮 虛弱不坐牢</div>
@@ -1119,9 +1013,9 @@ function switchTutorialTab(idx) {
     body.innerHTML = `
       <div class="glass-card rounded-2xl p-4 space-y-2.5 text-xs font-bold text-sub leading-relaxed">
         <div class="text-base font-black text-emerald-600 dark:text-emerald-400">🚀 30 秒對戰上手攻略</div>
-        <p>1️⃣ <b>選天賦＋開房／加 AI</b>：進房前選好你的角色天賦；人數不夠時房主可一鍵加入「健身狂／猛健樂／雙軌 AI」湊滿開打！</p>
+        <p>1️⃣ <b>選天賦＋開房／加 AI</b>：進房前選好你的角色天賦；人數不夠時房主可一鍵加入「健身狂／針劑流／雙軌派 AI」湊滿開打！</p>
         <p>2️⃣ <b>出牌＋擲骰＋發表情</b>：輪到你時先點擊道具卡（長按看詳情），再點「🎲 擲骰子」；隨時可點「💬」在頭頂飄出嗆聲氣泡！</p>
-        <p>3️⃣ <b>3D 場上互動</b>：使用干擾／換位／偷牌卡時，直接在你的 3D 棋盤上點選發光對手；長按任一地塊隨時偷看規則！</p>
+        <p>3️⃣ <b>3D 場上互動</b>：使用美食陷害／飛輪結盟／偷換便當卡時，直接在你的 3D 棋盤上點選發光對手；長按任一地塊隨時偷看規則！</p>
         <p>4️⃣ <b>原班人馬再來一局</b>：賽後結算直接點「🔄 原班再來一局」，免重新輸入房號立刻換天賦再戰！</p>
       </div>`;
   }
