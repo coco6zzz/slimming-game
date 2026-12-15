@@ -17,7 +17,7 @@ const io = new Server(server, {
 app.use(express.static(path.join(__dirname, '..', 'public')));
 
 app.get('/health', (req, res) => {
-  res.json({ ok: true, version: '4.0.0', rooms: roomManager.rooms.size, uptime: Math.round(process.uptime()) });
+  res.json({ ok: true, version: '4.1.0', rooms: roomManager.rooms.size, uptime: Math.round(process.uptime()) });
 });
 
 io.on('connection', (socket) => {
@@ -189,5 +189,5 @@ io.on('connection', (socket) => {
 
 const PORT = process.env.PORT || 3000;
 server.listen(PORT, '0.0.0.0', () => {
-  console.log(`🚀 瘦身大作戰 v4.0（全平衡調校 × 結算波動曲線圖 × 繽紛 3D 沙盤）已啟動：http://localhost:${PORT}`);
+  console.log(`🚀 瘦身大作戰 v4.1（全平衡調校 × 結算波動曲線圖 × 繽紛 3D 沙盤）已啟動：http://localhost:${PORT}`);
 });

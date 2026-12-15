@@ -74,5 +74,8 @@ function toggleTheme() {
     el.textContent = isDark ? '🌙' : '☀️';
   });
   updateSkyTheme(isDark);
+  if (typeof ObesityChart !== 'undefined' && !document.getElementById('gameover-modal')?.classList.contains('hidden')) {
+    ObesityChart.draw();
+  }
   SoundFX.click();
 }

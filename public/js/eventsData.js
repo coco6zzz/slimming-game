@@ -396,7 +396,9 @@ const GLOBAL_EVENTS = [
     id: 'bbq', icon: '🍖', title: '全場突發：中秋烤肉節！', sub: '全員 +5% 肥胖（健康度 ≥ 3 減半為 +2%）', color: '#f97316',
     run: async () => {
       addBattleLog('🍖 【全場事件・中秋烤肉節】全員 +5% 肥胖（健康度 ≥ 3 減半為 +2%）', 'warn');
+      const tok = GameState.sessionToken;
       for (const pl of GameState.players) {
+        if (!isSessionAlive(tok)) return;
         const gain = pl.health >= 3 ? 2 : 5;
         await applyObesityChange(pl, gain, pl.health >= 3 ? '烤肉克制減半' : '中秋烤肉節', 'other', true);
       }
@@ -407,7 +409,9 @@ const GLOBAL_EVENTS = [
     run: async () => {
       addBattleLog('🏅 【全場事件・全校運動會】健康度前兩名額外 -4% 肥胖並獲得 1 張道具卡', 'good');
       const top2 = [...GameState.players].sort((a, b) => b.health - a.health).slice(0, 2);
+      const tok = GameState.sessionToken;
       for (const pl of top2) {
+        if (!isSessionAlive(tok)) return;
         giveRandomCard(pl);
         await applyObesityChange(pl, -4, '全校運動會', 'health', true);
       }
@@ -426,7 +430,9 @@ const GLOBAL_EVENTS = [
     id: 'coldwave', icon: '🥶', title: '全場突發：霸王級寒流來襲！', sub: '健康度 ≤ 1 者暴食 +5%；健康度 ≥ 3 者高代謝燃脂 -4%！', color: '#0ea5e9',
     run: async () => {
       addBattleLog('🥶 【全場事件・霸王寒流】健康 ≤ 1 者 +5% 肥胖；健康 ≥ 3 者高代謝 -4%！', 'info');
+      const tok = GameState.sessionToken;
       for (const pl of GameState.players) {
+        if (!isSessionAlive(tok)) return;
         if (pl.health <= 1) await applyObesityChange(pl, 5, '寒流暴食', 'other', true);
         else if (pl.health >= 3) await applyObesityChange(pl, -4, '寒流高代謝燃脂', 'health', true);
       }
@@ -459,7 +465,9 @@ const GLOBAL_EVENTS = [
     id: 'walkathon', icon: '🏃', title: '全場突發：全民健走挑戰！', sub: '所有玩家立刻往前快跑 2 格，並齊步燃脂 -3%！', color: '#10b981',
     run: async () => {
       addBattleLog('🏃 【全場事件・全民健走挑戰】全員往前衝刺 2 格並 -3% 肥胖！', 'good');
+      const tok = GameState.sessionToken;
       for (const pl of GameState.players) {
+        if (!isSessionAlive(tok)) return;
         for (let s = 0; s < 2; s++) {
           const next = (pl.tile + 1) % 24;
           const off = getPlayerOffsetOnTile(pl.id);
@@ -482,7 +490,9 @@ const GLOBAL_EVENTS = [
     id: 'livestream', icon: '📱', title: '全場突發：網紅減重盲盒直播！', sub: '隨機一半玩家抽中神效 -5%，另一半踩雷 +4%！', color: '#f59e0b',
     run: async () => {
       addBattleLog('📱 【全場事件・盲盒直播】全員開箱！運氣決定 -5% 或 +4%！', 'info');
+      const tok = GameState.sessionToken;
       for (const pl of GameState.players) {
+        if (!isSessionAlive(tok)) return;
         const lucky = Math.random() < 0.5;
         await applyObesityChange(pl, lucky ? -5 : 4, lucky ? '盲盒神效' : '盲盒踩雷', 'other', true);
       }

@@ -86,10 +86,11 @@ const AIEngine = (() => {
     return best.i;
   }
 
-  async function executeTurn(actor) {
-    if (!actor || !actor.isAI || GameState.phase !== 'AWAITING_ACTION') return;
+  async function executeTurn(actor, forceTakeover = false) {
+    const tok = GameState.sessionToken;
+    if (!actor || (!actor.isAI && !forceTakeover) || GameState.phase !== 'AWAITING_ACTION') return;
     await sleep(750);
-    if (GameState.phase !== 'AWAITING_ACTION' || GameState.players[GameState.activeIdx]?.id !== actor.id) return;
+    if (!isSessionAlive(tok) || GameState.phase !== 'AWAITING_ACTION' || GameState.players[GameState.activeIdx]?.id !== actor.id) return;
 
     const cardIdx = pickCardToPlay(actor);
     if (cardIdx >= 0) {
@@ -100,10 +101,11 @@ const AIEngine = (() => {
         aiTarget = pickBestTarget(actor, intent);
       }
       await useItemCard(actor, cardIdx, true, aiTarget);
-      if (GameState.phase !== 'AWAITING_ACTION' || GameState.players[GameState.activeIdx]?.id !== actor.id) return;
+      if (!isSessionAlive(tok) || GameState.phase !== 'AWAITING_ACTION' || GameState.players[GameState.activeIdx]?.id !== actor.id) return;
       await sleep(600);
     }
 
+    if (!isSessionAlive(tok) || GameState.phase !== 'AWAITING_ACTION' || GameState.players[GameState.activeIdx]?.id !== actor.id) return;
     if (actor.health >= 3 && !actor.doubleStepUsed && !actor.weakActiveThisTurn && GameState.round >= 3) {
       if (Math.random() < 0.55) {
         GameState.doubleStepActive = true;
@@ -112,6 +114,7 @@ const AIEngine = (() => {
       }
     }
 
+    if (!isSessionAlive(tok) || GameState.phase !== 'AWAITING_ACTION' || GameState.players[GameState.activeIdx]?.id !== actor.id) return;
     await handleRollClick(true);
   }
 

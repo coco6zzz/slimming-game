@@ -7,6 +7,7 @@ const GameState = {
   round: 1,
   maxRounds: 8,
   activeIdx: 0,
+  sessionToken: 0,
   phase: 'SETUP',
   phaseBeforeTarget: 'AWAITING_ACTION',
   cameraMode: 'GOD',

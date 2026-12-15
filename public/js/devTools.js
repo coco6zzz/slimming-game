@@ -54,6 +54,8 @@ async function devModPlayer(stat, delta) {
 
 function devTestGameOver() {
   if (!GameState.players.length) return;
+  GameState.sessionToken++;
+  if (typeof abortAllActiveInteractions === 'function') abortAllActiveInteractions();
   // If tested early in Round 1, synthesize realistic 6-round fluctuation curves so user can inspect chart!
   if ((GameState.historyLabels || []).length < 3) {
     GameState.historyLabels = ['開局', 'R1', 'R2', 'R3', 'R4', 'R5', 'R6'];
@@ -110,6 +112,7 @@ async function devTestOverlapSelect() {
 
 function devJumpToLastPlayer() {
   if (!GameState.players.length) return;
+  stopTurnTimer();
   GameState.activeIdx = GameState.players.length - 1;
   GameState.phase = 'AWAITING_ACTION';
   addBattleLog(`🛠️ [除錯] 已跳至本輪末位玩家【${GameState.players[GameState.activeIdx].name}】`, 'warn');
@@ -142,6 +145,7 @@ function devClearStatuses() {
 async function devTeleportTile(tileId) {
   const p = GameState.players[GameState.activeIdx];
   if (!p) return;
+  stopTurnTimer();
   p.tile = tileId;
   const off = getPlayerOffsetOnTile(p.id);
   p.rig.root.position.set(tileCoords[tileId].x + off.x, 0.38, tileCoords[tileId].z + off.z);
@@ -152,6 +156,7 @@ async function devTeleportTile(tileId) {
 async function devTriggerFate(idx) {
   const p = GameState.players[GameState.activeIdx];
   if (!p || !FATE_EVENTS[idx]) return;
+  stopTurnTimer();
   await triggerFateEvent(p, FATE_EVENTS[idx]);
   updateHUD();
 }

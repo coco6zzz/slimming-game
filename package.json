@@ -1,7 +1,7 @@
 {
   "name": "slimming-board-game",
-  "version": "4.0.0",
-  "description": "瘦身大作戰：瘦瘦針與健康的博弈 v4.0（全平衡調校 × 結算波動曲線圖 × 繽紛 3D 微縮沙盤）",
+  "version": "4.1.0",
+  "description": "瘦身大作戰：瘦瘦針與健康的博弈 v4.1（提早結算與離開按鈕 × 全系統穩定強化版）",
   "main": "server/index.js",
   "engines": {
     "node": ">=18.0.0"

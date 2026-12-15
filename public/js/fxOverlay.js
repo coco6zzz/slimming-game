@@ -222,8 +222,17 @@ const FXOverlay = (() => {
     overlay.classList.add('hidden');
   }
 
+  function abortDiceStage() {
+    const overlay = document.getElementById('dice-stage-overlay');
+    if (overlay) {
+      overlay.classList.remove('show');
+      overlay.classList.add('hidden');
+    }
+  }
+
   return {
     init,
+    abortDiceStage,
     burstConfetti,
     victoryFireworks,
     flashScreen,

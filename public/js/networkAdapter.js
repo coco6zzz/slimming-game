@@ -314,6 +314,15 @@ const NetworkAdapter = (() => {
           if (p) p.connected = rp.connected;
         });
         updateHUD();
+        // Host auto-takeover if the active guest just disconnected during their turn!
+        if (mode === 'ONLINE_HOST' && GameState.phase === 'AWAITING_ACTION') {
+          const curP = GameState.players[GameState.activeIdx];
+          if (curP && !curP.isAI && curP.connected === false) {
+            stopTurnTimer();
+            addBattleLog(`🤖 【${curP.name}】中途斷線，由 AI 接手本回合！`, 'warn');
+            AIEngine.executeTurn(curP, true);
+          }
+        }
       }
     });
 
@@ -336,8 +345,13 @@ const NetworkAdapter = (() => {
     });
 
     socket.on('room:closed', ({ reason }) => {
-      alert(reason || '房間已關閉');
-      location.reload();
+      alert(reason || '房主已關閉房間');
+      if (typeof exitMatchToLobby === 'function' && GameState.phase !== 'SETUP') {
+        mode = 'LOCAL'; roomCode = null; mySeatId = null; currentRoster = null;
+        exitMatchToLobby();
+      } else {
+        leaveRoom();
+      }
     });
 
     socket.on('game:emote', ({ playerId, emoteId }) => {
@@ -464,6 +478,7 @@ const NetworkAdapter = (() => {
 
   /* ==================== CLIENT STATE & FX REPLAY ==================== */
   function applySnapshotOnClient(snap) {
+    if (GameState.phase === 'GAME_OVER' && snap.phase !== 'SETUP') return;
     GameState.round = snap.round;
     GameState.maxRounds = snap.maxRounds;
     GameState.activeIdx = snap.activeIdx;

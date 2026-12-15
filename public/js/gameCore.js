@@ -4,6 +4,93 @@
            雙方手動按骰 PK、最後 2 回合雙黃金寶箱逆轉期、回合倒數計時器、AI 驅動
    ===================================================================================== */
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+const activeAbortCallbacks = new Set();
+
+function isSessionAlive(token) {
+  return token === GameState.sessionToken && GameState.phase !== 'GAME_OVER' && GameState.phase !== 'SETUP';
+}
+
+function registerAbortable(fn) {
+  activeAbortCallbacks.add(fn);
+  return () => activeAbortCallbacks.delete(fn);
+}
+
+function abortAllActiveInteractions() {
+  stopTurnTimer();
+  NetworkAdapter.clearPromptHandler();
+  // Run & clear all pending modal/dice/roulette/targeting abort hooks
+  const cbs = [...activeAbortCallbacks];
+  activeAbortCallbacks.clear();
+  cbs.forEach(fn => { try { fn(); } catch (e) {} });
+
+  if (GameState.targetResolve) {
+    const r = GameState.targetResolve;
+    GameState.targetResolve = null;
+    try { r(null); } catch (e) {}
+  }
+  GameState.validTargetIds = [];
+  GameState.players.forEach(p => {
+    if (p.rig?.targetHalo) p.rig.targetHalo.visible = false;
+    p.nameplateEl?.classList.remove('targetable');
+  });
+
+  ['event-modal', 'dice-check-modal', 'roulette-modal', 'inspector-modal', 'tutorial-modal', 'targeting-banner', 'overlap-picker', 'exit-confirm-modal'].forEach(id => {
+    document.getElementById(id)?.classList.add('hidden');
+  });
+  document.getElementById('broadcast-banner')?.classList.remove('show');
+  if (typeof FXOverlay !== 'undefined' && FXOverlay.abortDiceStage) FXOverlay.abortDiceStage();
+  if (NetworkAdapter.isHost()) {
+    NetworkAdapter.emitFX('modalChoiceClose');
+    NetworkAdapter.emitFX('targetingClose');
+  }
+}
+
+async function forceFinishMatchEarly() {
+  if (NetworkAdapter.isClient()) return;
+  if (!GameState.players.length || GameState.phase === 'SETUP') return;
+
+  GameState.sessionToken++;
+  abortAllActiveInteractions();
+  GameState.phase = 'GAME_OVER';
+  recordObesitySnapshot(`R${GameState.round}提早結束`);
+
+  const ranked = [...GameState.players].sort((a, b) => a.obesity - b.obesity || b.health - a.health);
+  const champ = ranked[0];
+  addBattleLog(`🏁 <b>本局提早結束並結算！</b>由【${champ.name}】以 ${Math.round(champ.obesity)}% 肥胖值暫居冠軍！`, 'warn');
+  showGameOverModal(champ, `第 ${GameState.round}/${GameState.maxRounds} 回合提早結算，目前肥胖值最低（${Math.round(champ.obesity)}%，健康度 ${champ.health}/5）！`);
+}
+
+function exitMatchToLobby() {
+  GameState.sessionToken++;
+  abortAllActiveInteractions();
+  GameState.phase = 'SETUP';
+  GameState.lastGameOverPayload = null;
+  document.getElementById('gameover-modal')?.classList.add('hidden');
+  document.getElementById('btn-reopen-gameover')?.classList.add('hidden');
+  document.getElementById('game-hud')?.classList.add('hidden');
+  document.getElementById('dev-drawer')?.classList.add('hidden');
+  document.getElementById('emote-popover')?.classList.add('hidden');
+  closeRightDrawer();
+  closeMobileMenu();
+
+  // Clear 3D players & nameplates cleanly
+  GameState.players.forEach(old => { if (old.rig?.root) scene.remove(old.rig.root); });
+  GameState.players = [];
+  const npLayer = document.getElementById('nameplates-layer');
+  if (npLayer) npLayer.innerHTML = '';
+  syncChestMeshes([]);
+
+  if (NetworkAdapter.isOnline()) {
+    NetworkAdapter.leaveRoom();
+    document.getElementById('setup-modal')?.classList.remove('hidden');
+    switchLobbyTab('online');
+  } else {
+    document.getElementById('setup-modal')?.classList.remove('hidden');
+    switchLobbyTab('local');
+    renderSetupTeams();
+  }
+  SoundFX.click();
+}
 
 let turnTimerHandle = null;
 let turnTimerCallback = null;
@@ -174,6 +261,7 @@ async function applyObesityChange(player, delta, reason = '', source = 'other', 
 }
 
 async function runTurnPipeline() {
+  const tok = GameState.sessionToken;
   stopTurnTimer();
   GameState.phase = 'TURN_START';
   GameState.doubleStepActive = false;
@@ -184,6 +272,7 @@ async function runTurnPipeline() {
   if (GameState.activeIdx === 0 && !GameState.finalSprintAnnounced && GameState.round >= GameState.maxRounds - 1 && GameState.maxRounds >= 4) {
     GameState.finalSprintAnnounced = true;
     await showBroadcastBanner('🔥', '最後 2 回合・逆轉衝刺期啟動！', '場上同時空降 2 座黃金寶箱！把握最後翻盤機會！', '#f59e0b', 2200);
+    if (!isSessionAlive(tok)) return;
     addBattleLog('🔥 <b>【最後 2 回合逆轉期】</b>場上黃金寶箱擴增為 <b>2 座</b>，衝刺奪冠就在現在！', 'warn');
     spawnGoldenChest(-1, 2);
   }
@@ -191,23 +280,26 @@ async function runTurnPipeline() {
   // Every 2 rounds global random event
   if (GameState.activeIdx === 0 && GameState.round >= 2 && GameState.round % 2 === 0) {
     await triggerRandomGlobalEvent();
-    if (await checkWinCondition()) return;
+    if (!isSessionAlive(tok) || await checkWinCondition()) return;
   }
 
   const p = GameState.players[GameState.activeIdx];
+  if (!p) return;
   p.weakActiveThisTurn = false;
   await showBroadcastBanner('👉', `輪到【${p.name}】行動！`, `第 ${GameState.round}/${GameState.maxRounds} 回合・目前肥胖 ${Math.round(p.obesity)}%`, p.colorHex, 1250);
+  if (!isSessionAlive(tok)) return;
 
   if (p.weakTurns > 0) {
     p.weakTurns--;
     p.weakActiveThisTurn = true;
     await showBroadcastBanner('🤮', `【${p.name}】處於噁心虛弱狀態！`, '本回合無法出牌・移動步數固定為 1 格・藥效減半', '#f43f5e', 1700);
+    if (!isSessionAlive(tok)) return;
     addBattleLog(`🤮 【${p.name}】噁心虛弱生效：本回禁卡、步數鎖定 1 格、藥效減半！`, 'bad');
   }
 
   if (p.health >= 2) {
     await applyObesityChange(p, -p.health, `健康 Lv${p.health} 基礎代謝`, 'health', true);
-    if (await checkWinCondition()) return;
+    if (!isSessionAlive(tok) || await checkWinCondition()) return;
   }
 
   if (p.dotTurns > 0) {
@@ -215,6 +307,7 @@ async function runTurnPipeline() {
     spawnEnergyBeam(p, 0xa855f7);
     SoundFX.inject();
     await applyObesityChange(p, -actualDot, p.weakActiveThisTurn ? `${p.dotName} 藥效(虛弱減半)` : `${p.dotName} 持續藥效`, 'drug', true);
+    if (!isSessionAlive(tok)) return;
     p.dotTurns--;
     if (p.dotTurns === 0 && p.health < 2) {
       p.reboundTurns = Math.max(p.reboundTurns, 2);
@@ -225,6 +318,7 @@ async function runTurnPipeline() {
   } else if (p.reboundTurns > 0) {
     if (p.health < 2) {
       await applyObesityChange(p, SharedGameConfig.REBOUND_NATURAL_GAIN, '停藥食慾反彈', 'other', true);
+      if (!isSessionAlive(tok)) return;
     } else {
       addBattleLog(`🛡️ 【${p.name}】健康度 ≥ 2，成功壓制本回合停藥自然反彈！`, 'good');
     }
@@ -237,9 +331,12 @@ async function runTurnPipeline() {
 
   if (p.isAI) {
     AIEngine.executeTurn(p);
+  } else if (NetworkAdapter.isHost() && p.connected === false) {
+    addBattleLog(`🤖 【${p.name}】目前斷線，由 AI 暫時代打本回合！`, 'warn');
+    AIEngine.executeTurn(p, true);
   } else {
     startTurnTimer(() => {
-      if (GameState.phase === 'AWAITING_ACTION' && GameState.activeIdx === p.id) {
+      if (isSessionAlive(tok) && GameState.phase === 'AWAITING_ACTION' && GameState.activeIdx === p.id) {
         addBattleLog(`⏰ 【${p.name}】思考逾時，系統自動代擲骰子！`, 'warn');
         handleRollClick(true);
       }
@@ -301,6 +398,7 @@ async function useItemCard(p, idx, fromRemote = false, presetTarget = null) {
     }
   }
 
+  const tok = GameState.sessionToken;
   stopTurnTimer();
   p.cards.splice(idx, 1);
   GameState.cardUsedThisTurn = true;
@@ -469,7 +567,7 @@ async function useItemCard(p, idx, fromRemote = false, presetTarget = null) {
     addHealth(p, 1, '調整菜單'); SoundFX.good();
   }
 
-  if (await checkWinCondition()) return;
+  if (!isSessionAlive(tok) || await checkWinCondition()) return;
   GameState.phase = 'AWAITING_ACTION';
   updateHUD();
   if (!p.isAI) {
@@ -491,8 +589,10 @@ async function handleRollClick(fromRemote = false) {
   }
   if (!fromRemote && !NetworkAdapter.canControl(GameState.activeIdx)) return;
 
+  const tok = GameState.sessionToken;
   stopTurnTimer();
   const p = GameState.players[GameState.activeIdx];
+  if (!p) return;
   GameState.phase = 'ROLLING';
   updateHUD();
 
@@ -521,6 +621,7 @@ async function handleRollClick(fromRemote = false) {
     animate3DDie(roll),
     FXOverlay.playDiceStage({ playerName: p.name, playerColor: p.colorHex, roll, steps, modifierText: modText })
   ]);
+  if (!isSessionAlive(tok)) return;
 
   let backward = false;
   if (p.blurredTurns > 0) {
@@ -540,6 +641,7 @@ async function handleRollClick(fromRemote = false) {
     SoundFX.hop();
     if (NetworkAdapter.isHost()) NetworkAdapter.emitFX('hop', { playerId: p.id, toTile: next, dur: 410, spin: backward });
     await animateHop(p.rig.root, p.rig.root.position.clone(), toPos, 390, backward);
+    if (!isSessionAlive(tok)) return;
     p.tile = next;
     pulseTile(next, null);
 
@@ -968,7 +1070,7 @@ async function resolveLandedTile(p, tile) {
     await triggerFateEvent(p, ev);
   }
 
-  if (await checkWinCondition()) return;
+  if (GameState.phase === 'SETUP' || await checkWinCondition()) return;
   await endTurnAndAdvance();
 }
 
@@ -1053,8 +1155,9 @@ async function checkWinCondition() {
 }
 
 async function endTurnAndAdvance() {
+  const tok = GameState.sessionToken;
   stopTurnTimer();
-  if (GameState.phase === 'GAME_OVER') return;
+  if (!isSessionAlive(tok)) return;
   if (await checkWinCondition()) return;
 
   const nextIdx = GameState.activeIdx + 1;
@@ -1079,5 +1182,6 @@ async function endTurnAndAdvance() {
 
   updateHUD();
   await sleep(240);
+  if (!isSessionAlive(tok)) return;
   runTurnPipeline();
 }

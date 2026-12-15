@@ -250,7 +250,8 @@ html.dark .emote-bubble { background: #1e293b; color: #f8fafc; border-color: #34
 #roulette-modal:not(.hidden) .glass-panel,
 #inspector-modal:not(.hidden) .glass-panel,
 #tutorial-modal:not(.hidden) .glass-panel,
-#gameover-modal:not(.hidden) .glass-panel {
+#gameover-modal:not(.hidden) .glass-panel,
+#exit-confirm-modal:not(.hidden) .glass-panel {
   animation: modalPopIn 0.28s cubic-bezier(.22,1.25,.36,1);
 }
 

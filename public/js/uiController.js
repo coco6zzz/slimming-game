@@ -256,6 +256,8 @@ function dealInitialCards() {
 }
 
 function startGameFromSetup() {
+  GameState.sessionToken++;
+  if (typeof abortAllActiveInteractions === 'function') abortAllActiveInteractions();
   SoundFX.init(); SoundFX.good();
   document.getElementById('setup-modal').classList.add('hidden');
   document.getElementById('gameover-modal').classList.add('hidden');
@@ -297,6 +299,8 @@ function startGameFromSetup() {
 }
 
 function startOnlineGameScene(rosterPlayers, isHost, isReconnect = false) {
+  GameState.sessionToken++;
+  if (typeof abortAllActiveInteractions === 'function') abortAllActiveInteractions();
   SoundFX.init(); SoundFX.good();
   document.getElementById('setup-modal').classList.add('hidden');
   document.getElementById('gameover-modal').classList.add('hidden');
@@ -336,8 +340,10 @@ function startOnlineGameScene(rosterPlayers, isHost, isReconnect = false) {
 }
 
 function returnToOnlineWaitingRoom() {
-  stopTurnTimer();
+  GameState.sessionToken++;
+  if (typeof abortAllActiveInteractions === 'function') abortAllActiveInteractions();
   GameState.phase = 'SETUP';
+  document.getElementById('btn-reopen-gameover')?.classList.add('hidden');
   document.getElementById('gameover-modal').classList.add('hidden');
   document.getElementById('event-modal').classList.add('hidden');
   document.getElementById('dice-check-modal').classList.add('hidden');
@@ -350,8 +356,10 @@ function returnToOnlineWaitingRoom() {
 }
 
 function resetToLocalLobby() {
-  stopTurnTimer();
+  GameState.sessionToken++;
+  if (typeof abortAllActiveInteractions === 'function') abortAllActiveInteractions();
   GameState.phase = 'SETUP';
+  document.getElementById('btn-reopen-gameover')?.classList.add('hidden');
   document.getElementById('gameover-modal').classList.add('hidden');
   document.getElementById('game-hud').classList.add('hidden');
   document.getElementById('setup-modal').classList.remove('hidden');
@@ -365,7 +373,11 @@ function buildStatusPillsHTML(p) {
   if (p.combo >= 2) pills.push(`<span class="chip chip-warn">🔥 連擊x${p.combo}</span>`);
   if (p.regiftShield) pills.push(`<span class="chip chip-purple">🙅 婉拒護罩</span>`);
   if (p.dotTurns > 0) pills.push(`<span class="chip chip-purple">💉 ${p.dotName}(${p.dotTurns}回:-${p.dotAmount}%)</span>`);
-  if (p.reboundTurns > 0) pills.push(`<span class="chip chip-bad">⚠️ 反彈期(${p.reboundTurns}回)</span>`);
+  if (p.reboundTurns > 0) {
+    pills.push(p.dotTurns > 0
+      ? `<span class="chip chip-warn">⏳ 停藥將反彈(${p.reboundTurns}回)</span>`
+      : `<span class="chip chip-bad">⚠️ 反彈期(${p.reboundTurns}回)</span>`);
+  }
   if (p.weakActiveThisTurn) pills.push(`<span class="chip chip-bad">🤮 虛弱(禁卡/限1步)</span>`);
   else if (p.weakTurns > 0) pills.push(`<span class="chip chip-bad">🤮 下回虛弱(${p.weakTurns})</span>`);
   if (p.blurredTurns > 0) pills.push(`<span class="chip chip-warn">😵 模糊(${p.blurredTurns}回)</span>`);
@@ -632,20 +644,30 @@ function renderEventModalDOM({ icon, badge, title, desc, options, canChoose, act
 
 function presentEventModal({ icon, badge, title, desc, options }, actorOverride = null) {
   return new Promise((resolve) => {
+    const tok = GameState.sessionToken;
     const actor = actorOverride || GameState.players[GameState.activeIdx];
     const canChooseLocally = actor ? NetworkAdapter.canControl(actor.id) : true;
 
     let settled = false;
+    const unregAbort = registerAbortable(() => {
+      if (!settled) {
+        settled = true;
+        document.getElementById('event-modal').classList.add('hidden');
+        resolve(null);
+      }
+    });
+
     const choose = async (index) => {
       const opt = options[index];
       if (settled || !opt || opt.disabled) return;
       settled = true;
+      unregAbort();
       stopTurnTimer();
       NetworkAdapter.clearPromptHandler();
       if (NetworkAdapter.isHost()) NetworkAdapter.emitFX('modalChoiceClose');
       SoundFX.click();
       document.getElementById('event-modal').classList.add('hidden');
-      if (typeof opt.action === 'function') await opt.action();
+      if (isSessionAlive(tok) && typeof opt.action === 'function') await opt.action();
       resolve(opt);
     };
 
@@ -672,9 +694,9 @@ function presentEventModal({ icon, badge, title, desc, options }, actorOverride 
       }
     }
 
-    if (actor && actor.isAI) {
+    if (actor && (actor.isAI || (NetworkAdapter.isHost() && actor.connected === false))) {
       setTimeout(() => {
-        if (!settled) choose(AIEngine.pickEventOption(actor, options));
+        if (!settled && isSessionAlive(tok)) choose(AIEngine.pickEventOption(actor, options));
       }, 950);
     } else {
       startTurnTimer(() => {
@@ -711,6 +733,7 @@ let dcCubeEl = null;
 
 function runInteractiveDiceCheck(player, { title, desc, threshold, successText, failText }) {
   return new Promise((resolve) => {
+    const tok = GameState.sessionToken;
     const modal = document.getElementById('dice-check-modal');
     const resBox = document.getElementById('dc-result-box');
     const rollBtn = document.getElementById('dc-roll-btn');
@@ -730,9 +753,17 @@ function runInteractiveDiceCheck(player, { title, desc, threshold, successText, 
       : `⏳ 等待【${player.name}】擲骰判定…`;
 
     let rolled = false;
+    const unregAbort = registerAbortable(() => {
+      if (!rolled) {
+        rolled = true;
+        modal.classList.add('hidden');
+        resolve(false);
+      }
+    });
     const doRoll = async () => {
       if (rolled) return;
       rolled = true;
+      unregAbort();
       stopTurnTimer();
       NetworkAdapter.clearPromptHandler();
       rollBtn.disabled = true;
@@ -782,10 +813,10 @@ function runInteractiveDiceCheck(player, { title, desc, threshold, successText, 
       }
     }
 
-    if (player.isAI) {
-      setTimeout(() => doRoll(), 850);
-    } else {
-      startTurnTimer(() => doRoll(), Math.min(15, GameState.turnTimerSec || 15));
+    if (player.isAI || (NetworkAdapter.isHost() && player.connected === false)) {
+      setTimeout(() => { if (isSessionAlive(tok)) doRoll(); }, 850);
+    } else if (GameState.turnTimerSec > 0) {
+      startTurnTimer(() => { if (isSessionAlive(tok)) doRoll(); }, Math.min(15, GameState.turnTimerSec));
     }
   });
 }
@@ -849,6 +880,12 @@ async function showRemoteDiceCheckResult({ val, ok, threshold }) {
 /* ==================== SIDE-EFFECT ROULETTE MODAL ==================== */
 function spinRouletteWheel(title, segments, forcedChosenIndex = null, fromRemote = false) {
   return new Promise((resolve) => {
+    let aborted = false;
+    const unregAbort = registerAbortable(() => {
+      aborted = true;
+      document.getElementById('roulette-modal')?.classList.add('hidden');
+      resolve({ type: 'safe', label: '中止', prob: 0 });
+    });
     const modal = document.getElementById('roulette-modal');
     const canvas = document.getElementById('roulette-canvas');
     const ctx = canvas.getContext('2d');
@@ -925,6 +962,7 @@ function spinRouletteWheel(title, segments, forcedChosenIndex = null, fromRemote
     let lastTickIdx = -1;
 
     const frame = (now) => {
+      if (aborted) return;
       const t = Math.min(1, (now - startTime) / dur);
       const ease = 1 - Math.pow(1 - t, 3.2);
       const curRot = targetRot * ease;
@@ -952,7 +990,7 @@ function spinRouletteWheel(title, segments, forcedChosenIndex = null, fromRemote
           SoundFX.bad();
           FXOverlay.flashScreen('rgba(244, 63, 94, 0.30)', 380, true);
         }
-        setTimeout(() => { modal.classList.add('hidden'); resolve(chosen); }, 1100);
+        setTimeout(() => { if (aborted) return; unregAbort(); modal.classList.add('hidden'); resolve(chosen); }, 1100);
       }
     };
     requestAnimationFrame(frame);
@@ -1168,9 +1206,14 @@ function showGameOverModalFromData(payload, isReopen = false) {
     </div>`;
 
   document.getElementById('go-standings').innerHTML = sorted.map((pl, idx) => {
-    const totalLoss = Math.max(1, (pl.healthLossTotal || 0) + (pl.drugLossTotal || 0));
-    const hPct = Math.round(((pl.healthLossTotal || 0) / totalLoss) * 100);
-    const dPct = 100 - hPct;
+    const hLoss = pl.healthLossTotal || 0;
+    const dLoss = pl.drugLossTotal || 0;
+    const rawTotal = hLoss + dLoss;
+    const hPct = rawTotal > 0 ? Math.round((hLoss / rawTotal) * 100) : 0;
+    const dPct = rawTotal > 0 ? (100 - hPct) : 0;
+    const contribTxt = rawTotal > 0
+      ? `減重貢獻：💪 健康 ${hPct}% (-${hLoss}%) vs 💉 藥物 ${dPct}% (-${dLoss}%)`
+      : `減重貢獻：本局尚無健康／藥物主要減重紀錄`;
     const tal = TALENTS.find(t => t.id === pl.talent) || TALENTS[0];
     return `
       <div class="glass-card rounded-2xl p-2.5">
@@ -1185,7 +1228,7 @@ function showGameOverModalFromData(payload, isReopen = false) {
             <span class="chip chip-good">❤️${pl.health}/5</span>
           </div>
         </div>
-        <div class="text-[11px] font-bold text-sub mb-1">減重貢獻：💪 健康 ${hPct}% (-${pl.healthLossTotal || 0}%) vs 💉 藥物 ${dPct}% (-${pl.drugLossTotal || 0}%)</div>
+        <div class="text-[11px] font-bold text-sub mb-1">${contribTxt}</div>
         <div class="h-2 rounded-full overflow-hidden flex bg-slate-200 dark:bg-slate-700">
           <div style="width:${hPct}%; background:#10b981;"></div>
           <div style="width:${dPct}%; background:#a855f7;"></div>
@@ -1213,4 +1256,36 @@ function showGameOverModalFromData(payload, isReopen = false) {
   } catch (e) {
     console.error('ObesityChart render error:', e);
   }
+}
+
+/* ==================== IN-GAME EXIT / EARLY FINISH CONFIRMATION MODAL ==================== */
+function openExitConfirmModal() {
+  closeMobileMenu();
+  const modal = document.getElementById('exit-confirm-modal');
+  const descEl = document.getElementById('exit-confirm-desc');
+  const finishBtn = document.getElementById('btn-exit-early-finish');
+  const leaveBtn = document.getElementById('btn-exit-to-lobby');
+  if (!modal) return;
+
+  const isClient = NetworkAdapter.isClient();
+  const isHost = NetworkAdapter.isHost();
+
+  if (isClient) {
+    descEl.textContent = '離開房間後將返回主大廳（其他隊友仍可繼續本局，你的角色會由系統自動代打）。';
+    finishBtn?.classList.add('hidden');
+    if (leaveBtn) leaveBtn.textContent = '🚪 確定離開房間並回大廳';
+  } else {
+    descEl.textContent = isHost
+      ? '你是房主：可選擇「提早結算」讓全房立即觀看目前排名與肥胖曲線圖，或直接關閉房間回到大廳。'
+      : '你可以「提早結算」立即觀看目前排名與肥胖波動曲線圖，或直接放棄本局回到主大廳。';
+    finishBtn?.classList.toggle('hidden', GameState.phase === 'GAME_OVER');
+    if (leaveBtn) leaveBtn.textContent = isHost ? '🚪 關閉房間並回主大廳' : '🚪 放棄本局並回主大廳';
+  }
+  modal.classList.remove('hidden');
+  SoundFX.click();
+}
+
+function closeExitConfirmModal() {
+  document.getElementById('exit-confirm-modal')?.classList.add('hidden');
+  SoundFX.click();
 }

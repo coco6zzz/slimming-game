@@ -25,7 +25,19 @@ class RoomManager {
     });
   }
 
+  cleanupStaleRooms() {
+    const now = Date.now();
+    const MAX_AGE_MS = 6 * 60 * 60 * 1000;
+    for (const [code, room] of this.rooms.entries()) {
+      const anyConnected = room.players.some(p => !p.isAI && p.connected);
+      if (now - room.createdAt > MAX_AGE_MS || !anyConnected) {
+        this.rooms.delete(code);
+      }
+    }
+  }
+
   createRoom(hostSocketId, { name = '', talent = 'coach', maxRounds = 8, economyEnabled = false, turnTimerSec = 25 } = {}) {
+    this.cleanupStaleRooms();
     const code = this.generateCode();
     const preset = SharedGameConfig.TEAM_PRESETS[0];
     const cleanName = (String(name || '').trim() || '玩家 1').slice(0, 12);

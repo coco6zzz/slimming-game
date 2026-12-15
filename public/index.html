@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>瘦身大作戰：瘦瘦針與健康的博弈 v4.0（全平衡調校 × 結算波動曲線圖 × 繽紛 3D 沙盤）</title>
+  <title>瘦身大作戰：瘦瘦針與健康的博弈 v4.1（提早結算與離開按鈕 × 全系統穩定強化版）</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script>tailwind.config = { darkMode: 'class' };</script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
@@ -66,7 +66,7 @@
     <div class="glass-panel rounded-2xl sm:rounded-3xl w-full max-w-2xl p-4 sm:p-6 my-auto max-h-[94dvh] overflow-y-auto">
       <div class="flex items-start justify-between gap-2.5 mb-3">
         <div class="min-w-0">
-          <span class="inline-block px-2.5 py-0.5 rounded-full bg-emerald-500 text-white text-[11px] font-black tracking-wider mb-1">v4.0 全數值平衡調校 × 結算波動曲線圖 × 繽紛 3D 沙盤</span>
+          <span class="inline-block px-2.5 py-0.5 rounded-full bg-emerald-500 text-white text-[11px] font-black tracking-wider mb-1">v4.1 提早結算與離開功能 × 全系統穩定強化版</span>
           <h1 class="text-xl sm:text-2xl md:text-3xl font-black text-main leading-tight">瘦身大作戰：瘦瘦針與健康的博弈</h1>
           <p class="text-[11px] sm:text-xs font-bold text-sub mt-0.5">24 格專屬微縮建築・可動 Q 版天賦造型・14 張生活陷害與飲控卡・最後 2 回雙寶箱</p>
         </div>
@@ -277,6 +277,7 @@
         <button onclick="openTutorialModal()" class="glass-panel btn-game px-2.5 py-1.5 rounded-xl text-xs font-black text-sky-600 dark:text-sky-400">📖 規則</button>
         <button onclick="toggleDevDrawer()" class="dev-drawer-btn glass-panel btn-game px-2.5 py-1.5 rounded-xl text-xs font-black text-amber-600 dark:text-amber-400">🛠️ 除錯</button>
         <button onclick="toggleRightDrawer()" class="lg:hidden glass-panel btn-game px-2.5 py-1.5 rounded-xl text-xs font-black text-emerald-600 dark:text-emerald-400">📊 排行</button>
+        <button onclick="openExitConfirmModal()" title="提早結算或離開遊戲" class="glass-panel btn-game px-2.5 py-1.5 rounded-xl text-xs font-black text-rose-600 dark:text-rose-400">🚪 結束</button>
       </div>
 
       <!-- Mobile Compact Controls (< 640px): Only 3 compact buttons so top bar NEVER overflows! -->
@@ -293,6 +294,7 @@
         <button onclick="resetGodCamera(); closeMobileMenu()" class="btn-game w-full px-3 py-1.5 rounded-xl glass-card text-xs font-black text-main flex items-center justify-between"><span>重置鏡頭</span><span>🔄</span></button>
         <button onclick="openTutorialModal()" class="btn-game w-full px-3 py-1.5 rounded-xl glass-card text-xs font-black text-sky-600 dark:text-sky-400 flex items-center justify-between"><span>玩法規則</span><span>📖</span></button>
         <button onclick="toggleDevDrawer()" class="dev-drawer-btn btn-game w-full px-3 py-1.5 rounded-xl glass-card text-xs font-black text-amber-600 dark:text-amber-400 flex items-center justify-between"><span>除錯面板</span><span>🛠️</span></button>
+        <button onclick="openExitConfirmModal()" class="btn-game w-full px-3 py-1.5 rounded-xl bg-rose-50 dark:bg-rose-900/40 border border-rose-300 dark:border-rose-700 text-xs font-black text-rose-600 dark:text-rose-300 flex items-center justify-between"><span>結束／離開</span><span>🚪</span></button>
       </div>
     </div>
 
@@ -515,6 +517,28 @@
     </div>
   </div>
 
+  <!-- ==================== EXIT / EARLY FINISH CONFIRMATION MODAL ==================== -->
+  <div id="exit-confirm-modal" class="hidden fixed inset-0 z-[82] flex items-center justify-center p-3 bg-slate-900/65 backdrop-blur-sm" onclick="if(event.target===this) closeExitConfirmModal()">
+    <div class="glass-panel rounded-3xl w-full max-w-md p-5 text-center space-y-3.5">
+      <div class="text-4xl">🚪</div>
+      <h3 class="text-lg sm:text-xl font-black text-main">結束或離開本局遊戲？</h3>
+      <p id="exit-confirm-desc" class="text-xs sm:text-sm font-bold text-sub leading-relaxed">
+        你可以「提早結算」立即觀看目前排名與肥胖波動曲線圖，或直接回到主大廳。
+      </p>
+      <div class="flex flex-col gap-2 pt-1">
+        <button id="btn-exit-early-finish" onclick="forceFinishMatchEarly()" class="btn-game w-full py-3 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-500 text-white text-sm font-black shadow-lg">
+          🏁 立即提早結算（顯示排行與曲線圖）
+        </button>
+        <button id="btn-exit-to-lobby" onclick="exitMatchToLobby()" class="btn-game w-full py-2.5 rounded-2xl bg-rose-500 text-white text-sm font-black shadow">
+          🚪 直接離開回主大廳
+        </button>
+        <button onclick="closeExitConfirmModal()" class="btn-game w-full py-2.5 rounded-2xl glass-card text-main text-xs sm:text-sm font-black">
+          ↩️ 取消，繼續遊戲
+        </button>
+      </div>
+    </div>
+  </div>
+
   <!-- ==================== GAME OVER REPORT MODAL (WITH OBESITY TREND CHART & REMATCH) ==================== -->
   <div id="gameover-modal" class="hidden fixed inset-0 z-[80] flex items-start sm:items-center justify-center p-2 sm:p-4 bg-slate-900/72 backdrop-blur-md overflow-y-auto">
     <div class="glass-panel rounded-2xl sm:rounded-3xl w-full max-w-3xl p-4 sm:p-6 my-auto max-h-[94dvh] overflow-y-auto">
@@ -564,7 +588,7 @@
         <button onclick="hideGameOverModalToPeek()" class="btn-game sm:w-36 py-3 rounded-2xl glass-card text-sky-600 dark:text-sky-400 text-xs sm:text-sm font-black">
           👀 看最終棋盤
         </button>
-        <button onclick="location.reload()" class="btn-game sm:w-32 py-3 rounded-2xl glass-card text-main text-xs sm:text-sm font-black">
+        <button onclick="exitMatchToLobby()" class="btn-game sm:w-32 py-3 rounded-2xl glass-card text-main text-xs sm:text-sm font-black">
           🏠 回主大廳
         </button>
       </div>
