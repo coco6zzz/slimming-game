@@ -271,7 +271,7 @@ function buildPlayersIntoScene(playerConfigs) {
       blurredTurns: 0,
       stepMod: 0,
       sideEffectShield: false,
-      foodShield: false,
+      foodShield: (cfg.talent === 'zen'),
       regiftShield: false,
       doubleStepUsed: false,
       injectionsUsed: 0,
@@ -286,9 +286,13 @@ function buildPlayersIntoScene(playerConfigs) {
 }
 
 function dealInitialCards() {
+  const baseCount = SharedGameConfig.INITIAL_CARDS || 2;
   GameState.players.forEach(p => {
-    giveRandomCard(p, true);
-    if (p.talent === 'tycoon') giveRandomCard(p, true);
+    const targetCount = Math.min(getMaxCards(p), baseCount + (p.talent === 'tycoon' ? 1 : 0));
+    const pool = [...ITEM_CARDS].sort(() => Math.random() - 0.5);
+    while (p.cards.length < targetCount && pool.length > 0) {
+      p.cards.push({ ...pool.pop() });
+    }
   });
 }
 
@@ -331,7 +335,7 @@ function startGameFromSetup() {
 
   initDevPanel();
   spawnGoldenChest(0, 1);
-  addBattleLog(`🚀 單機模式開始！${GameState.maxRounds} 回合・初始 80% ➜ 目標 ≤ 10%${GameState.economyEnabled ? '・🪙 金幣經濟開啟' : ''}！`, 'info');
+  addBattleLog(`🚀 單機模式開始！每人開局發放 2 張道具卡（大亨 3 張）・${GameState.maxRounds} 回合・80% ➜ ≤10%${GameState.economyEnabled ? '・🪙 金幣開啟' : ''}！`, 'info');
   updateHUD();
   runTurnPipeline();
 }
@@ -369,7 +373,7 @@ function startOnlineGameScene(rosterPlayers, isHost, isReconnect = false) {
   if (isHost && !isReconnect) {
     dealInitialCards();
     spawnGoldenChest(0, 1);
-    addBattleLog(`🌐 線上局開始！共 ${GameState.players.length} 位玩家、${GameState.maxRounds} 回合${GameState.economyEnabled ? '・🪙 金幣經濟開啟' : ''}！`, 'info');
+    addBattleLog(`🌐 線上局開始！每人開局發放 2 張道具卡（大亨 3 張）・${GameState.players.length} 人・${GameState.maxRounds} 回合${GameState.economyEnabled ? '・🪙 金幣開啟' : ''}！`, 'info');
     updateHUD();
     runTurnPipeline();
   } else {
@@ -407,23 +411,499 @@ function resetToLocalLobby() {
   SoundFX.click();
 }
 
-function buildStatusPillsHTML(p) {
-  const pills = [];
-  if (p.combo >= 2) pills.push(`<span class="chip chip-warn">🔥 連擊x${p.combo}</span>`);
-  if (p.regiftShield) pills.push(`<span class="chip chip-purple">🙅 婉拒護罩</span>`);
-  if (p.dotTurns > 0) pills.push(`<span class="chip chip-purple">💉 ${p.dotName}(${p.dotTurns}回:-${p.dotAmount}%)</span>`);
-  if (p.reboundTurns > 0) {
-    pills.push(p.dotTurns > 0
-      ? `<span class="chip chip-warn">⏳ 停藥將反彈(${p.reboundTurns}回)</span>`
-      : `<span class="chip chip-bad">⚠️ 反彈期(${p.reboundTurns}回)</span>`);
+/* ==================== v5.1 UNIFIED BUFF / DEBUFF ENGINE & LONG-PRESS INSPECTOR ==================== */
+function getPlayerStatusEffects(p, isActiveTurn = false) {
+  if (!p) return [];
+  const list = [];
+  const tal = TALENTS.find(t => t.id === p.talent) || TALENTS[0];
+  const passiveTable = SharedGameConfig.PASSIVE_HEALTH_LOSS || [0, 1, 3, 4, 5, 7];
+  const passiveLoss = passiveTable[Math.min(5, Math.max(0, p.health || 0))] || 0;
+
+  // 1. Innate Talent Trait
+  list.push({
+    key: 'talent',
+    polarity: 'trait',
+    tone: 'info',
+    icon: tal.icon,
+    badge: `${tal.icon} ${tal.name}`,
+    title: `角色天賦：${tal.name}`,
+    category: '★ 常駐角色天賦（整局生效）',
+    chips: [{ text: tal.short, tone: 'info' }, { text: '常駐被動', tone: 'good' }],
+    body: tal.desc,
+    tip: '角色天賦會伴隨你整場對局，搭配對應路線的格子與道具能發揮最大效益！'
+  });
+
+  // 2. Health Metabolism Buff (Lv1 ~ Lv5 + Lv4 Combo Shield + Lv5 Overflow Burn!)
+  if (p.health >= 1) {
+    const ovfLoss = Math.abs(SharedGameConfig.HEALTH_OVERFLOW_LOSS || -4);
+    const lvNotes = [
+      'Lv0：尚無基礎代謝加成。',
+      'Lv1：每回合初自動 -1% 肥胖值。',
+      'Lv2：每回合初自動 -3% 肥胖值。',
+      'Lv3：每回合初自動 -4% 肥胖值、壓制停藥自然反彈、過起點額外 -5%，並解鎖一次「⚡ 步數 ×2」！',
+      'Lv4：每回合初自動 -5% 肥胖值、美食格免擲骰必過，並啟動「🛡️ 連擊護體」（變胖時連擊僅降 1 層不歸零）！',
+      `Lv5（易瘦超載）：每回合初自動 -7%、主動健康減重 ×1.3 倍，且後續每獲得 +1❤️ 溢出立即轉化為「💪 肌力超載 -${ovfLoss}% 肥胖」！`
+    ];
+    list.push({
+      key: 'health_meta',
+      polarity: 'buff',
+      tone: 'good',
+      icon: '❤️',
+      badge: p.health >= 5 ? `▲ 代謝-${passiveLoss}%・×1.3・溢出-${ovfLoss}%` : (p.health === 4 ? `▲ 代謝-${passiveLoss}%・連擊護體` : `▲ 代謝-${passiveLoss}%/回`),
+      title: `健康度 Lv${p.health}/5 基礎代謝與疊層增益`,
+      category: '▲ 增益效果（體質複利）',
+      chips: [
+        { text: `每回自動 -${passiveLoss}% 肥胖`, tone: 'good' },
+        ...(p.health >= 3 ? [{ text: '壓制停藥反彈 & 過起點-5%', tone: 'info' }] : []),
+        ...(p.health >= 4 ? [{ text: '🛡️ 連擊護體(變胖僅降1層)', tone: 'info' }] : []),
+        ...(p.health >= 5 ? [{ text: `主動×1.3 & 溢出+1❤️轉-${ovfLoss}%`, tone: 'warn' }] : [])
+      ],
+      body: `【目前階段】${lvNotes[p.health]}\n\n【完整健康複利與疊層紅利】\n• Lv1：每回自動 -1%\n• Lv2：每回自動 -3%\n• Lv3：每回自動 -4% ＋ 壓制停藥自然反彈 ＋ 過起點 -5% ＋ 步數×2\n• Lv4：每回自動 -5% ＋ 美食免骰必過 ＋ 🛡️ 連擊護體（變胖僅降1層）\n• Lv5：每回自動 -7% ＋ 主動健康減重 ×1.3 ＋ 💪 溢出+1❤️轉-${ovfLoss}%肥胖！`,
+      tip: '健康度滿 Lv5 後再踩運動、健康餐或免費衛教都不會浪費，會直接轉成 -4% 肌力超載燃脂！'
+    });
   }
-  if (p.weakActiveThisTurn) pills.push(`<span class="chip chip-bad">🤮 虛弱(禁卡/限1步)</span>`);
-  else if (p.weakTurns > 0) pills.push(`<span class="chip chip-bad">🤮 下回虛弱(${p.weakTurns})</span>`);
-  if (p.blurredTurns > 0) pills.push(`<span class="chip chip-warn">😵 模糊(${p.blurredTurns}回)</span>`);
-  if (p.sideEffectShield) pills.push(`<span class="chip chip-info">🩺 副作用盾</span>`);
-  if (p.foodShield) pills.push(`<span class="chip chip-good">🛡️ 美食盾</span>`);
-  if (p.stepMod !== 0) pills.push(`<span class="chip chip-info">👟 ${p.stepMod > 0 ? '+' : ''}${p.stepMod}步</span>`);
-  return pills.join('');
+
+  // 3. Double Step Active This Turn
+  if (isActiveTurn && GameState.doubleStepActive) {
+    list.push({
+      key: 'double_step',
+      polarity: 'buff',
+      tone: 'warn',
+      icon: '⚡',
+      badge: '▲ ⚡本回步數×2',
+      title: '健康衝刺：本回合步數 ×2',
+      category: '▲ 增益效果（主動爆發）',
+      chips: [{ text: '本回擲骰總步數翻倍', tone: 'warn' }, { text: '每局限用 1 次', tone: 'info' }],
+      body: '已啟動健康 Lv3 專屬技能！本回合擲出骰子後，實際移動格數會直接乘以 2 倍（例：雙骰 7 點直接衝刺 14 格），可一次跨過起點領補給或遠距搶奪黃金寶箱。',
+      tip: '若想保留到之後再用，擲骰前可再次點擊「⚡×2中」取消。'
+    });
+  }
+
+  // 4. 4-Stack Fat-Burn Combo (with Lv4+ Combo Shield!)
+  const combo2 = Math.abs(SharedGameConfig.COMBO_BONUS_2 || -3);
+  const combo3 = Math.abs(SharedGameConfig.COMBO_BONUS_3 || -5);
+  const combo4 = p.talent === 'coach' ? Math.abs(SharedGameConfig.COACH_COMBO_4 || -7) : Math.abs(SharedGameConfig.COMBO_BONUS_4 || -6);
+  const hasShield = p.health >= 4;
+  if (p.combo >= 2) {
+    const curBonus = p.combo >= 4 ? combo4 : (p.combo === 3 ? combo3 : combo2);
+    list.push({
+      key: 'combo',
+      polarity: 'buff',
+      tone: 'warn',
+      icon: '🔥',
+      badge: `▲ 🔥連擊x${p.combo} (-${curBonus}%)${hasShield ? '🛡️' : ''}`,
+      title: `燃脂連擊 x${p.combo}${hasShield ? '（Lv4 護體生效中）' : ''}`,
+      category: '▲ 增益效果（4 階連續減重疊層）',
+      chips: [
+        { text: `目前額外 -${curBonus}%`, tone: 'warn' },
+        { text: `滿 4 層 -${combo4}%`, tone: 'good' },
+        { text: hasShield ? '🛡️ 健康≥4：變胖僅降 1 層' : '健康<4：變胖即歸零', tone: hasShield ? 'info' : 'bad' }
+      ],
+      body: `你已連續完成 ${p.combo} 次主動健康／生活減重！\n• 2 連擊：額外 -${combo2}%\n• 3 連擊：額外 -${combo3}%\n• 4 連擊（封頂）：額外 -${combo4}%${p.talent === 'coach' ? '（含健身教練天賦加成）' : ''}\n• 護體規則：健康度 ≥ 4 時觸發「🛡️ 連擊護體」，被請珍奶或變胖僅降 1 層不歸零；健康度 < 4 則會中斷歸零！`,
+      tip: '衝上健康 Lv4 就能解鎖連擊護體，再疊到 4 連擊每回合主動減重都會超級炸裂！'
+    });
+  } else if (p.combo === 1) {
+    list.push({
+      key: 'combo',
+      polarity: 'buff',
+      tone: 'info',
+      icon: '🔥',
+      badge: `🔥 連擊預備(1)`,
+      title: '燃脂連擊預備中（1 層）',
+      category: '▲ 增益蓄力中',
+      chips: [{ text: `再減重1次 ➜ 額外-${combo2}%`, tone: 'warn' }, { text: `4層封頂 -${combo4}%`, tone: 'good' }],
+      body: `目前已累積 1 次主動減重！下一次再完成主動健康減重，立即啟動「🔥 燃脂連擊 x2 (-${combo2}%)」，最高可疊至 4 層 (-${combo4}%)！`,
+      tip: '把握下一格運動或健康餐，把燃脂連擊點燃起來！'
+    });
+  }
+
+  // 5. Active GLP-1 Drug DOT + Appetite Suppression
+  if (p.dotTurns > 0) {
+    list.push({
+      key: 'drug_dot',
+      polarity: 'buff',
+      tone: 'purple',
+      icon: '💉',
+      badge: `▲ 💉${p.dotName}(${p.dotTurns}回:-${p.dotAmount}%・抑食)`,
+      title: `${p.dotName} 持續藥效＋抑食中`,
+      category: '▲ 藥物持續增益（含醫囑限制）',
+      chips: [
+        { text: `每回自動 -${p.dotAmount}%`, tone: 'purple' },
+        { text: `剩餘 ${p.dotTurns} 回合`, tone: 'info' },
+        { text: '💊 美食克制門檻 -2', tone: 'good' }
+      ],
+      body: `體內「${p.dotName}」持續作用中：\n• 每回合開始自動減少 ${p.dotAmount}% 肥胖值（若處於虛弱狀態仍保留 75% 藥效）。\n• 💊 飽足抑食效果：藥效期間踩到美食格，克制門檻自動 -2，輕鬆抵擋高熱量誘惑！\n• 醫囑限制：藥效結束前無法在診所重複施打針劑。\n• 停藥提醒：藥效歸零時若健康度 < 3，將進入 2 回合停藥反彈期。`,
+      tip: '趁藥效還在趕緊累積健康度至 ≥ 3，停藥就完全不怕反彈！同時小心對手的「💉 偷換生理食鹽水」！'
+    });
+  }
+
+  // 6. Regift Shield
+  if (p.regiftShield) {
+    list.push({
+      key: 'regift',
+      polarity: 'buff',
+      tone: 'purple',
+      icon: '🙅',
+      badge: '▲ 🙅婉拒護罩',
+      title: '禮貌婉拒轉送護罩',
+      category: '▲ 防禦反制增益',
+      chips: [{ text: '反彈下次美食／惡作劇陷害', tone: 'purple' }, { text: '一次性生效', tone: 'info' }],
+      body: '角色周圍展開紫色禮貌飲控護罩！下次遭到對手使用「全糖珍奶、宵夜放毒、提拉米蘇、熬夜追劇、網紅偏方、偷換炸雞便當、偷換生理食鹽水」時，將自動微笑把效果原封不動反送回發動者身上！',
+      tip: '領先第 1 名或連擊很高時最棒的防身神盾，讓想害你的人自食惡果！'
+    });
+  }
+
+  // 7. Side-Effect Shield
+  if (p.sideEffectShield) {
+    list.push({
+      key: 'se_shield',
+      polarity: 'buff',
+      tone: 'info',
+      icon: '🩺',
+      badge: '▲ 🩺副作用盾',
+      title: '定期回診：副作用免疫護盾',
+      category: '▲ 醫療防禦增益',
+      chips: [{ text: '下次打針 0% 副作用', tone: 'info' }, { text: '一次性生效', tone: 'good' }],
+      body: '下次於醫療診所施打任一等級瘦瘦針（包含最強的⚡猛健樂）時，直接跳過副作用風險轉盤，100% 無傷安全享受完整藥效！',
+      tip: '手上有這張護盾時，衝去診所直接打「⚡ 猛健樂（總計 -34%）」收益最高！'
+    });
+  }
+
+  // 8. Food Shield
+  if (p.foodShield) {
+    list.push({
+      key: 'food_shield',
+      polarity: 'buff',
+      tone: 'good',
+      icon: '🛡️',
+      badge: '▲ 🛡️美食免檢(-3%)',
+      title: '防彈意志／抑食美食護盾',
+      category: '▲ 飲食防禦增益',
+      chips: [{ text: '下回美食免擲骰必過', tone: 'good' }, { text: '反過來 -3% 肥胖', tone: 'good' }],
+      body: '下次踩到任何「美食誘惑格」（珍奶街、夜市、燒肉、深夜拉麵）時，免擲骰直接克制誘惑，並反過來額外減少 3% 肥胖值！',
+      tip: '安心大步往前衝，就算停在吃到飽燒肉店反而還能變瘦！'
+    });
+  }
+
+  // 9. Step Modifier (Buff or Debuff)
+  if (p.stepMod > 0) {
+    list.push({
+      key: 'step_up',
+      polarity: 'buff',
+      tone: 'info',
+      icon: '⚡',
+      badge: `▲ 👟步數+${p.stepMod}`,
+      title: `步數加速（+${p.stepMod} 格）`,
+      category: '▲ 移動增益效果',
+      chips: [{ text: `下回擲骰步數 +${p.stepMod}`, tone: 'good' }, { text: '移動後自動歸零', tone: 'info' }],
+      body: `下次擲骰移動時，將在骰子點數總和上額外多走 ${p.stepMod} 格，幫助你更快繞過起點或搶奪遠處的黃金寶箱！`,
+      tip: '可搭配健康 Lv3 的「⚡ 步數 ×2」進行超遠距離衝刺。'
+    });
+  } else if (p.stepMod < 0) {
+    list.push({
+      key: 'step_down',
+      polarity: 'debuff',
+      tone: 'warn',
+      icon: '🐢',
+      badge: `▼ 👟步數${p.stepMod}`,
+      title: `肌肉痠痛／犯睏減速（${p.stepMod} 格）`,
+      category: '▼ 移動減益效果',
+      chips: [{ text: `下回擲骰步數 ${p.stepMod}`, tone: 'bad' }, { text: '最少仍走 1 格', tone: 'info' }],
+      body: `因劇烈運動鐵腿、輕微脹氣或被塞甜點／推坑追劇，下次擲骰總步數將減少 ${Math.abs(p.stepMod)} 格（保底至少移動 1 格，且單回合減速最多累計至 -3）。`,
+      tip: '踩到運動格「伸展拉筋」、健康餐「均衡調理」或使用「📋 營養師調整菜單」可立即解除減速！'
+    });
+  }
+
+  // 10. Weakness Debuff (Active Now or Next Turn)
+  if (p.weakActiveThisTurn) {
+    list.push({
+      key: 'weak_now',
+      polarity: 'debuff',
+      tone: 'bad',
+      icon: '🤮',
+      badge: '▼ 🤮虛弱(禁卡/限1步)',
+      title: '噁心虛弱（本回合生效中！）',
+      category: '▼ 嚴重減益效果',
+      chips: [
+        { text: '🚫 本回禁止出道具卡', tone: 'bad' },
+        { text: '🐢 步數鎖定 1 格', tone: 'bad' },
+        { text: '💉 持續藥效降為 75%', tone: 'warn' }
+      ],
+      body: '因針劑噁心副作用或吃到假藥／網紅偏方導致腸胃劇烈不適：\n1. 本回合無法使用任何道具卡，且無法啟用「⚡ 步數 ×2」。\n2. 擲骰後僅能緩慢前進 1 格。\n3. 若有針劑持續藥效，本回合藥效縮減為 75%。\n（本回合走完即自動恢復正常！）',
+      tip: '走完這一格就能恢復！若剛好踩進「沙拉吧腸胃調理」或「全身游泳」還能順便清掉其他異常。'
+    });
+  } else if (p.weakTurns > 0) {
+    list.push({
+      key: 'weak_next',
+      polarity: 'debuff',
+      tone: 'bad',
+      icon: '🤮',
+      badge: `▼ 🤮下回虛弱(${p.weakTurns}回)`,
+      title: `噁心虛弱預告（剩 ${p.weakTurns} 回合）`,
+      category: '▼ 減益效果（下回觸發）',
+      chips: [{ text: '下回禁卡＋限走 1 格', tone: 'bad' }, { text: '藥效縮為 75%', tone: 'warn' }],
+      body: `你的下 ${p.weakTurns} 個回合開始時將進入「噁心虛弱」狀態：禁止出牌、移動步數固定為 1 格、持續藥效縮減為 75%。`,
+      tip: '如果在發作前拿到「🩺 定期回診檢查」或「📋 營養師調整菜單」，可提前把虛弱清除掉！'
+    });
+  }
+
+  // 11. Blurred Vision Debuff
+  if (p.blurredTurns > 0) {
+    list.push({
+      key: 'blurred',
+      polarity: 'debuff',
+      tone: 'warn',
+      icon: '😵',
+      badge: `▼ 😵模糊(${p.blurredTurns}回・50%倒走)`,
+      title: `視力模糊警訊（剩 ${p.blurredTurns} 回合）`,
+      category: '▼ 醫療警訊減益',
+      chips: [{ text: '50% 機率往後倒退走', tone: 'bad' }, { text: `剩餘 ${p.blurredTurns} 回合`, tone: 'warn' }],
+      body: `因強效針劑副作用導致頭暈目眩：接下來 ${p.blurredTurns} 回合擲骰移動時，有 50% 機率走錯方向「往後倒退」，且倒退經過起點不會領取薪水與道具卡！`,
+      tip: '使用「🩺 定期回診檢查」、踩進「🏊 國民運動中心游泳」或「🥬 沙拉吧腸胃調理」可立刻解除！'
+    });
+  }
+
+  // 12. Stop-Drug Rebound (Active vs Pending)
+  if (p.reboundTurns > 0) {
+    const rebGain = p.reboundGain || SharedGameConfig.REBOUND_NATURAL_GAIN;
+    if (p.dotTurns > 0) {
+      list.push({
+        key: 'rebound_pending',
+        polarity: 'debuff',
+        tone: 'warn',
+        icon: '⏳',
+        badge: `⏳ 停藥將反彈(${p.reboundTurns}回)`,
+        title: `停藥反彈預警（剩 ${p.reboundTurns} 回合）`,
+        category: '▼ 潛在減益（藥效結束後啟動）',
+        chips: [{ text: '藥效結束時若健康<3觸發', tone: 'warn' }, { text: `每回 +${rebGain}% & 美食+4%`, tone: 'bad' }],
+        body: `因在 0 健康狀態下觸發針劑副作用，已累積「代謝疲勞」：目前因體內仍有藥效尚未發作，一旦藥效結束且你的健康度仍 < 3，將立刻進入 ${p.reboundTurns} 回合反彈期（每回自然 +${rebGain}%、美食門檻 +1、破功額外 +4%）。`,
+        tip: '趁現在藥效還沒結束，快把健康度拉到 Lv3 以上或使用「📋 營養師調整菜單」就能直接化解！'
+      });
+    } else {
+      const suppressed = p.health >= (SharedGameConfig.REBOUND_SUPPRESS_HEALTH || 3);
+      list.push({
+        key: 'rebound_active',
+        polarity: 'debuff',
+        tone: 'bad',
+        icon: '⚠️',
+        badge: suppressed ? `⚠️ 反彈(${p.reboundTurns}回・健康壓制中)` : `▼ ⚠️反彈期(${p.reboundTurns}回・+${rebGain}%)`,
+        title: `停藥食慾反彈期（剩 ${p.reboundTurns} 回合）`,
+        category: '▼ 停藥反彈減益',
+        chips: [
+          { text: suppressed ? '✅ 健康≥3壓制自然復胖' : `每回自然復胖 +${rebGain}%`, tone: suppressed ? 'good' : 'bad' },
+          { text: '美食門檻 +1 & 破功額外 +4%', tone: 'bad' }
+        ],
+        body: `瘦瘦針停藥後食慾強勢反撲（剩餘 ${p.reboundTurns} 回合）：\n• 每回合開始若健康度 < 3，將自動復胖 +${rebGain}%（健康度 ≥ 3 可壓制自然復胖）。\n• 踩到任何美食誘惑格時，克制門檻額外 +1，且破功或爆吃會再額外多胖 +4%！`,
+        tip: '踩「🥗 健康餐盒均衡調理」、「🏃 運動伸展修復」或使用「🩺 回診／📋 調整菜單」可立即徹底清除反彈期！'
+      });
+    }
+  }
+
+  return list;
+}
+
+function buildStatusPillsHTML(p, isActiveTurn = false, includeTrait = false) {
+  const effects = getPlayerStatusEffects(p, isActiveTurn).filter(ef => includeTrait || ef.polarity !== 'trait');
+  return effects.map(ef => {
+    const polCls = ef.polarity === 'buff' ? 'is-buff' : (ef.polarity === 'debuff' ? 'is-debuff' : 'is-trait');
+    const chipCls = ef.polarity === 'trait' ? '' : `chip-${ef.tone || 'info'}`;
+    return `<span class="status-pill ${chipCls} ${polCls}" data-pid="${p.id}" data-ekey="${ef.key}" title="長按或點擊查看「${ef.title}」詳細說明">${ef.badge}</span>`;
+  }).join('');
+}
+
+function inspectPlayerEffect(playerId, effectKey) {
+  const p = GameState.players[Number(playerId)];
+  if (!p) return;
+  const isAct = p.id === GameState.activeIdx;
+  const ef = getPlayerStatusEffects(p, isAct).find(x => x.key === effectKey);
+  if (!ef) return;
+  openInspector({
+    icon: ef.icon,
+    type: `【${p.name}】${ef.category}`,
+    title: ef.title,
+    chips: ef.chips,
+    body: ef.body,
+    tip: `💡 戰術提示：${ef.tip}`
+  });
+}
+
+function inspectPlayerFullProfile(playerId) {
+  const p = GameState.players[Number(playerId)];
+  if (!p) return;
+  const isAct = p.id === GameState.activeIdx;
+  const mod = CHARACTER_MODELS.find(m => m.id === p.model) || CHARACTER_MODELS[0];
+  const tal = TALENTS.find(t => t.id === p.talent) || TALENTS[0];
+  const effects = getPlayerStatusEffects(p, isAct);
+  const buffs = effects.filter(e => e.polarity === 'buff');
+  const debuffs = effects.filter(e => e.polarity === 'debuff');
+
+  const lines = [
+    `🎭 造型與天賦：${mod.icon} ${mod.name} ｜ ${tal.icon} ${tal.name}（${tal.short}）`,
+    `📊 核心數值：肥胖 ${Math.round(p.obesity)}%（距達標 ≤10% 還差 ${Math.max(0, Math.round(p.obesity) - 10)}%）｜ 健康度 ❤️${p.health}/5${GameState.economyEnabled ? ` ｜ 金幣 🪙${p.coins}` : ''}`,
+    `📍 目前位置：#${p.tile} ${BOARD_TILES[p.tile]?.name || ''} ｜ 手牌 ${p.cards.length}/${getMaxCards(p)} 張`,
+    '',
+    `▲ 目前增益效果（${buffs.length} 項）：`,
+    ...(buffs.length ? buffs.map(b => `  • ${b.title}：${b.chips.map(c => c.text).join('、')}`) : ['  • 目前尚無額外增益效果']),
+    '',
+    `▼ 目前減益效果（${debuffs.length} 項）：`,
+    ...(debuffs.length ? debuffs.map(d => `  • ${d.title}：${d.chips.map(c => c.text).join('、')}`) : ['  • 目前身體健康，無任何負面減益！'])
+  ];
+
+  openInspector({
+    icon: mod.icon,
+    type: `完整角色狀態報告・${p.name}`,
+    title: `${p.name}（${Math.round(p.obesity)}% 肥胖）`,
+    chips: [
+      { text: `▲ 增益 ${buffs.length}`, tone: 'good' },
+      { text: `▼ 減益 ${debuffs.length}`, tone: debuffs.length ? 'bad' : 'info' },
+      { text: `❤️ 健康 ${p.health}/5`, tone: 'good' },
+      { text: `💉 打針 ${p.injectionsUsed} 次`, tone: 'purple' }
+    ],
+    body: lines.join('\n'),
+    tip: '💡 長按狀態欄或排行榜中任一個「▲ 增益 / ▼ 減益」小標籤，可直接檢視該效果的完整數值與解法！'
+  });
+}
+
+function inspectDockCoreStat(kind) {
+  const activeP = GameState.players[GameState.activeIdx];
+  if (!activeP) return;
+  const isOnline = NetworkAdapter.isOnline();
+  const mySeat = NetworkAdapter.getMySeatId();
+  const p = (isOnline && mySeat !== null && GameState.players[mySeat]) ? GameState.players[mySeat] : activeP;
+  if (!p) return;
+
+  if (kind === 'profile') {
+    inspectPlayerFullProfile(p.id);
+  } else if (kind === 'health') {
+    const passiveTable = SharedGameConfig.PASSIVE_HEALTH_LOSS || [0, 1, 3, 4, 5, 7];
+    const curLoss = passiveTable[Math.min(5, Math.max(0, p.health || 0))] || 0;
+    openInspector({
+      icon: '❤️',
+      type: `體質複利檢視・${p.name}`,
+      title: `健康度 Lv${p.health} / 5`,
+      chips: [
+        { text: curLoss > 0 ? `每回自動 -${curLoss}%` : '尚無被動代謝', tone: curLoss > 0 ? 'good' : 'warn' },
+        { text: p.health >= 3 ? (p.doubleStepUsed ? '⚡×2 已使用' : '⚡×2 可用!') : 'Lv3 解鎖步數×2', tone: 'info' }
+      ],
+      body: [
+        `目前健康度：${'❤️'.repeat(p.health)}${'🤍'.repeat(5 - p.health)} (Lv${p.health}/5)`,
+        '',
+        '【健康度全階段複利與疊層表】',
+        `${p.health === 1 ? '👉 ' : '　 '}Lv1：每回合初基礎代謝 -1%`,
+        `${p.health === 2 ? '👉 ' : '　 '}Lv2：每回合初基礎代謝 -3%`,
+        `${p.health === 3 ? '👉 ' : '　 '}Lv3：每回合初 -4% ＋ 壓制停藥反彈 ＋ 過起點 -5% ＋ 步數×2`,
+        `${p.health === 4 ? '👉 ' : '　 '}Lv4：每回合初 -5% ＋ 美食免骰必過 ＋ 🛡️ 連擊護體(變胖僅降1層)`,
+        `${p.health === 5 ? '👉 ' : '　 '}Lv5：每回合初 -7% ＋ 主動減重 ×1.3 ＋ 💪 溢出+1❤️轉-4%肥胖！`
+      ].join('\n'),
+      tip: '💡 健康度滿 Lv3 可壓制停藥自然反彈、Lv4 保護連擊不歸零、Lv5 溢出健康直接轉成 -4% 燃脂！'
+    });
+  } else if (kind === 'obesity') {
+    const remain = Math.max(0, Math.round(p.obesity) - SharedGameConfig.WIN_OBESITY);
+    openInspector({
+      icon: '⚖️',
+      type: `體重達標進度・${p.name}`,
+      title: `目前肥胖值：${Math.round(p.obesity)}%`,
+      chips: [
+        { text: `距離勝利門檻 ≤10% 還差 ${remain}%`, tone: remain <= 15 ? 'good' : 'warn' },
+        { text: `🔥 連擊 x${p.combo}`, tone: p.combo >= 2 ? 'warn' : 'info' }
+      ],
+      body: `• 起始肥胖值：80% ➜ 率先降至 ≤ 10% 立即獲勝！\n• 累計健康減重：-${p.healthLossTotal || 0}%\n• 累計藥物減重：-${p.drugLossTotal || 0}%\n• 施打針劑次數：${p.injectionsUsed || 0} 次（觸發副作用 ${p.sideEffectsHit || 0} 次）`,
+      tip: '💡 3D 角色的胖瘦體型會隨肥胖值即時變化；肥胖值 ≤ 25% 時腳下還會亮起金色衝刺光環！'
+    });
+  } else if (kind === 'coins') {
+    openInspector({
+      icon: '🪙',
+      type: `金幣經濟面板・${p.name}`,
+      title: `目前持有：${p.coins} 🪙`,
+      chips: [{ text: '過起點 +6 🪙', tone: 'good' }, { text: '日常格 +3 🪙', tone: 'info' }, { text: '寶箱 +5 🪙', tone: 'warn' }],
+      body: '• 開局資金：10 🪙\n• 收入來源：經過／停留起點 +6 🪙、日常格 +3 🪙、黃金寶箱 +5 🪙、特定生活事件獎勵。\n• 支出項目：進階運動／健康餐 2 🪙、診所針劑 4～10 🪙（醫美 VIP 減免 2 🪙）。\n• 破產保護：每個地塊都保留 0 幣免費選項，絕不卡關！',
+      tip: '💡 雙骰快節奏繞圈領起點薪水非常快，善用起點收入規劃進診所或投資健康餐！'
+    });
+  }
+}
+
+let statusPressBound = false;
+function setupStatusInspectorHandlers() {
+  if (statusPressBound) return;
+  statusPressBound = true;
+
+  let pressTimer = null, pressRAF = null, startX = 0, startY = 0, heldTriggered = false, activeEl = null;
+
+  const cancelRing = () => {
+    clearTimeout(pressTimer);
+    cancelAnimationFrame(pressRAF);
+    const ring = document.getElementById('hold-ring');
+    if (ring) ring.style.display = 'none';
+  };
+
+  const triggerInspectFor = (el) => {
+    if (!el) return;
+    if (el.classList.contains('status-pill')) {
+      inspectPlayerEffect(el.dataset.pid, el.dataset.ekey);
+    } else if (el.dataset.inspectPlayer !== undefined) {
+      inspectPlayerFullProfile(el.dataset.inspectPlayer);
+    } else if (el.dataset.inspectSelf) {
+      inspectDockCoreStat(el.dataset.inspectSelf);
+    }
+  };
+
+  document.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    const el = e.target.closest('.status-pill, [data-inspect-self], [data-inspect-player]');
+    if (!el) return;
+    activeEl = el;
+    heldTriggered = false;
+    startX = e.clientX; startY = e.clientY;
+
+    const ring = document.getElementById('hold-ring');
+    const circle = document.getElementById('hold-ring-circle');
+    const startTs = performance.now();
+    if (ring && circle) {
+      ring.style.left = e.clientX + 'px';
+      ring.style.top  = e.clientY + 'px';
+      const anim = () => {
+        const pct = Math.min(1, (performance.now() - startTs) / 340);
+        if (pct > 0.22) ring.style.display = 'block';
+        circle.style.strokeDashoffset = 138 * (1 - pct);
+        if (pct < 1) pressRAF = requestAnimationFrame(anim);
+      };
+      pressRAF = requestAnimationFrame(anim);
+    }
+    pressTimer = setTimeout(() => {
+      cancelRing();
+      heldTriggered = true;
+      triggerInspectFor(activeEl);
+    }, 350);
+  });
+
+  window.addEventListener('pointermove', (e) => {
+    if (!activeEl) return;
+    if (Math.hypot(e.clientX - startX, e.clientY - startY) > 9) {
+      cancelRing();
+      activeEl = null;
+    }
+  });
+
+  window.addEventListener('pointerup', (e) => {
+    if (!activeEl) return;
+    const targetEl = activeEl;
+    activeEl = null;
+    cancelRing();
+    // Allow quick tap on non-action status pills/profile badges as well so both long-press AND tap feel effortless!
+    if (!heldTriggered && Math.hypot(e.clientX - startX, e.clientY - startY) <= 9) {
+      triggerInspectFor(targetEl);
+    }
+  });
+  window.addEventListener('pointercancel', () => { cancelRing(); activeEl = null; });
+
+  document.addEventListener('contextmenu', (e) => {
+    const el = e.target.closest('.status-pill, [data-inspect-self], [data-inspect-player]');
+    if (el) {
+      e.preventDefault();
+      cancelRing();
+      triggerInspectFor(el);
+    }
+  });
 }
 
 function updateHUD() {
@@ -451,6 +931,8 @@ function updateHUD() {
     pl.nameplateEl.innerHTML = `<span class="w-2 h-2 rounded-full" style="background:${pl.colorHex}"></span><span>${meTag}${pl.short}${mirTag}</span><span class="text-amber-300">${Math.round(pl.obesity)}%</span>`;
   });
 
+  const passiveTable = SharedGameConfig.PASSIVE_HEALTH_LOSS || [0, 1, 3, 4, 5, 7];
+  const rankMedals = ['🥇', '🥈', '🥉'];
   const sorted = [...GameState.players].sort((a, b) => a.obesity - b.obesity || b.health - a.health);
   document.getElementById('panel-rank').innerHTML = sorted.map((pl, rank) => {
     const isAct = pl.id === activeP.id;
@@ -458,39 +940,53 @@ function updateHUD() {
     const pct = Math.max(0, Math.min(100, pl.obesity));
     const hearts = '❤️'.repeat(pl.health) + '<span class="opacity-25">🤍</span>'.repeat(5 - pl.health);
     const tal = TALENTS.find(t => t.id === pl.talent) || TALENTS[0];
-    const pills = buildStatusPillsHTML(pl);
+    const mod = CHARACTER_MODELS.find(m => m.id === pl.model) || CHARACTER_MODELS[0];
+    const pLoss = passiveTable[Math.min(5, Math.max(0, pl.health || 0))] || 0;
+    const allEffects = getPlayerStatusEffects(pl, isAct);
+    const bCnt = allEffects.filter(e => e.polarity === 'buff').length;
+    const dCnt = allEffects.filter(e => e.polarity === 'debuff').length;
+    const pills = buildStatusPillsHTML(pl, isAct, false);
     return `
       <div class="glass-card rounded-2xl p-2.5 ${isAct ? 'ring-2 ring-emerald-500' : ''}">
         <div class="flex items-center justify-between gap-1.5">
           <div class="flex items-center gap-1.5 min-w-0">
-            <span class="text-xs font-black ${rank === 0 ? 'text-amber-500' : 'text-mute'}">#${rank + 1}</span>
-            <span class="w-3 h-3 rounded-full shrink-0" style="background:${pl.colorHex}"></span>
+            <span class="text-xs font-black ${rank === 0 ? 'text-amber-500' : 'text-mute'} shrink-0">${rankMedals[rank] || `#${rank + 1}`}</span>
+            <span class="w-5 h-5 rounded-lg flex items-center justify-center text-xs text-white shrink-0 shadow-sm" style="background:${pl.colorHex}" title="${mod.name}">${mod.icon}</span>
             <span class="text-xs font-black text-main truncate">${pl.name}</span>
-            <span title="${tal.name}：${tal.short}" class="text-xs shrink-0">${tal.icon}</span>
             ${isMe ? '<span class="px-1 py-0.5 rounded bg-emerald-100 text-emerald-700 dark:bg-emerald-900/50 dark:text-emerald-300 text-[9px] font-black shrink-0">你</span>' : ''}
             ${isAct ? '<span class="px-1 py-0.5 rounded bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-300 text-[9px] font-black shrink-0">行動</span>' : ''}
           </div>
-          <span class="text-sm font-black shrink-0 ${pl.obesity <= 20 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}">${Math.round(pl.obesity)}%</span>
+          <div class="flex items-center gap-1 shrink-0">
+            <span class="text-sm font-black ${pl.obesity <= 20 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}">${Math.round(pl.obesity)}%</span>
+            <button data-inspect-player="${pl.id}" title="查看 ${pl.name} 完整增減益明細"
+              class="stat-inspectable px-1.5 py-0.5 rounded-lg bg-sub border bd-main text-[10px] font-black text-sub">📋</button>
+          </div>
         </div>
         <div class="relative h-2 bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden my-1.5">
           <div class="h-full rounded-full transition-all duration-300" style="width:${pct}%; background:${pl.colorHex}"></div>
           <div class="absolute top-0 bottom-0 w-0.5 bg-emerald-500" style="left:10%" title="10% 勝利門檻"></div>
         </div>
-        <div class="flex items-center justify-between text-[11px] font-bold text-sub">
-          <span>${hearts}</span>
-          <span>${GameState.economyEnabled ? `🪙${pl.coins}・` : ''}📍#${pl.tile}・🃏${pl.cards.length}${pl.connected === false ? '・⚠️離線' : ''}</span>
+        <div class="flex items-center justify-between text-[10.5px] font-bold text-sub">
+          <span class="flex items-center gap-1">${hearts}${pLoss > 0 ? `<span class="text-emerald-600 dark:text-emerald-400 font-black">(-${pLoss}%/回)</span>` : ''}</span>
+          <span class="flex items-center gap-1">
+            <span class="status-tag-up">▲${bCnt}</span><span class="status-tag-down">▼${dCnt}</span>
+            <span>${GameState.economyEnabled ? `🪙${pl.coins}・` : ''}📍#${pl.tile}・🃏${pl.cards.length}${pl.connected === false ? '・⚠️離線' : ''}</span>
+          </span>
         </div>
-        ${pills ? `<div class="flex flex-wrap gap-1 mt-1.5">${pills}</div>` : ''}
+        <div class="flex flex-wrap gap-1 mt-1.5">
+          <span class="status-pill is-trait" data-pid="${pl.id}" data-ekey="talent" title="長按查看天賦詳情">${tal.icon} ${tal.name}</span>
+          ${pills}
+        </div>
       </div>`;
   }).join('');
 
-  // Bottom Dock (compact & non-overlapping on mobile portrait & landscape!)
+  // Bottom Dock: Enhanced Profile + Clear Buff/Debuff Counter + Long-Press Status Strip!
   const tal = TALENTS.find(t => t.id === dockP.talent) || TALENTS[0];
   const mod = CHARACTER_MODELS.find(m => m.id === dockP.model) || CHARACTER_MODELS[0];
   const av = document.getElementById('dock-avatar');
   av.style.background = dockP.colorHex;
   av.textContent = mod.icon;
-  av.title = `${mod.name}・${tal.name}：${tal.desc}`;
+  av.title = `${mod.name}・${tal.name}（長按或點擊查看完整狀態報告）`;
   document.getElementById('dock-name').textContent = (isOnline && dockP.id === mySeat) ? `${dockP.name}(你)` : dockP.name;
   document.getElementById('dock-obesity').textContent = `${Math.round(dockP.obesity)}%`;
   document.getElementById('dock-health').textContent = `❤️${dockP.health}/5`;
@@ -501,11 +997,20 @@ function updateHUD() {
     coinChip.textContent = `🪙${dockP.coins}`;
   }
 
-  const stHtml = buildStatusPillsHTML(dockP);
-  const idleHint = isOnline
-    ? (isMyTurnNow ? '🟢 輪到你！先出卡或擲骰' : `⏳ 等待 ${activeP.short} 行動中`)
-    : `${tal.icon}${tal.name}(${tal.short})・長按地塊/手牌看詳情`;
-  document.getElementById('dock-status').innerHTML = stHtml || `<span class="truncate">${idleHint}</span>`;
+  const dockIsAct = dockP.id === activeP.id;
+  const dockEffects = getPlayerStatusEffects(dockP, dockIsAct);
+  const buffCnt = dockEffects.filter(e => e.polarity === 'buff').length;
+  const debuffCnt = dockEffects.filter(e => e.polarity === 'debuff').length;
+  const buffEl = document.getElementById('dock-buff-cnt');
+  const debuffEl = document.getElementById('dock-debuff-cnt');
+  if (buffEl) buffEl.textContent = `▲${buffCnt}`;
+  if (debuffEl) debuffEl.textContent = `▼${debuffCnt}`;
+
+  const dockPillsHtml = buildStatusPillsHTML(dockP, dockIsAct, true);
+  const dockStatusEl = document.getElementById('dock-status');
+  if (dockStatusEl) {
+    dockStatusEl.innerHTML = dockPillsHtml + `<span class="text-[10px] font-bold text-mute px-1.5 whitespace-nowrap">💡長按看詳情</span>`;
+  }
 
   const cardsWrap = document.getElementById('dock-cards');
   cardsWrap.innerHTML = '';
@@ -517,10 +1022,29 @@ function updateHUD() {
       const disabled = !canInteract || GameState.cardUsedThisTurn || dockP.weakActiveThisTurn;
       btn.className = `btn-game shrink-0 flex items-center gap-1.5 px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-xl sm:rounded-2xl glass-card border-2 text-left ${disabled ? 'opacity-55' : 'hover:border-emerald-500'}`;
       btn.innerHTML = `<span class="text-xl sm:text-2xl leading-none">${c.icon}</span><div class="min-w-0"><div class="text-[11px] sm:text-xs font-black text-main leading-tight whitespace-nowrap">${c.name}</div><div class="text-[9px] sm:text-[10px] font-bold text-sub whitespace-nowrap">${c.chip}</div></div>`;
-      let ht = null, held = false;
-      btn.addEventListener('pointerdown', () => {
+      let ht = null, hraf = null, held = false;
+      const clearH = () => {
+        clearTimeout(ht); cancelAnimationFrame(hraf);
+        const ring = document.getElementById('hold-ring');
+        if (ring) ring.style.display = 'none';
+      };
+      btn.addEventListener('pointerdown', (ev) => {
         held = false;
+        const ring = document.getElementById('hold-ring');
+        const circle = document.getElementById('hold-ring-circle');
+        const t0 = performance.now();
+        if (ring && circle) {
+          ring.style.left = ev.clientX + 'px'; ring.style.top = ev.clientY + 'px';
+          const animC = () => {
+            const pct = Math.min(1, (performance.now() - t0) / 360);
+            if (pct > 0.22) ring.style.display = 'block';
+            circle.style.strokeDashoffset = 138 * (1 - pct);
+            if (pct < 1) hraf = requestAnimationFrame(animC);
+          };
+          hraf = requestAnimationFrame(animC);
+        }
         ht = setTimeout(() => {
+          clearH();
           held = true;
           openInspector({
             icon: c.icon, type: `道具卡詳情・${c.type}`, title: c.name,
@@ -528,11 +1052,20 @@ function updateHUD() {
             body: c.desc, tip: `💡 戰術建議：${c.tip}`,
             onUse: !disabled ? () => { closeInspector(); useItemCard(dockP, idx); } : null
           });
-        }, 380);
+        }, 370);
       });
-      const clearH = () => clearTimeout(ht);
       btn.addEventListener('pointerleave', clearH);
+      btn.addEventListener('pointercancel', clearH);
       btn.addEventListener('pointerup', () => { clearH(); if (!held && !disabled) useItemCard(dockP, idx); });
+      btn.addEventListener('contextmenu', (ev) => {
+        ev.preventDefault(); clearH();
+        openInspector({
+          icon: c.icon, type: `道具卡詳情・${c.type}`, title: c.name,
+          chips: [{ text: c.chip, tone: c.tone }],
+          body: c.desc, tip: `💡 戰術建議：${c.tip}`,
+          onUse: !disabled ? () => { closeInspector(); useItemCard(dockP, idx); } : null
+        });
+      });
       cardsWrap.appendChild(btn);
     });
   }
@@ -659,9 +1192,11 @@ function renderEventModalDOM({ icon, badge, title, desc, options, canChoose, act
   grid.innerHTML = '';
   grid.className = options.length === 2
     ? 'grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3 mt-3'
-    : options.length >= 4
-      ? 'grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-3 mt-3'
-      : 'grid grid-cols-1 sm:grid-cols-3 gap-2.5 sm:gap-3 mt-3';
+    : options.length >= 5
+      ? 'grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2 mt-3'
+      : options.length === 4
+        ? 'grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-3 mt-3'
+        : 'grid grid-cols-1 sm:grid-cols-3 gap-2.5 sm:gap-3 mt-3';
 
   options.forEach((opt, i) => {
     const btn = document.createElement('button');
@@ -1095,7 +1630,7 @@ function switchTutorialTab(idx) {
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
         <div class="glass-card rounded-2xl p-3">
           <div class="font-black text-amber-600 dark:text-amber-400 mb-1">🎁 最後 2 回合・雙黃金寶箱逆轉期</div>
-          <p class="text-xs font-bold text-sub leading-relaxed">倒數 2 回合自動空降 <b>2 座黃金寶箱</b>！精準踩停立刻 <b>-9% 肥胖</b>、+1 健康、抽 1 卡（金幣模式 +5 🪙）。</p>
+          <p class="text-xs font-bold text-sub leading-relaxed">倒數 2 回合或有人衝破 <b>35% 肥胖</b>時立即空降 <b>2 座黃金寶箱</b>！精準踩停立刻 <b>-9% 肥胖</b>、+1 健康、抽 1 卡（金幣模式 +5 🪙）。</p>
         </div>
         <div class="glass-card rounded-2xl p-3">
           <div class="font-black text-rose-600 dark:text-rose-400 mb-1">🧋 生活陷害 & 💉 偷換生理食鹽水</div>
@@ -1103,7 +1638,7 @@ function switchTutorialTab(idx) {
         </div>
         <div class="glass-card rounded-2xl p-3">
           <div class="font-black text-orange-600 dark:text-orange-400 mb-1">🔥 燃脂連擊 & 💊 瘦瘦針抑食效果</div>
-          <p class="text-xs font-bold text-sub leading-relaxed">健康減重 2 連擊 -3%、3 連擊封頂 -5%（健身教練最高 -6%）；施打瘦瘦針藥效期間，踩美食格克制門檻自動 -2！</p>
+          <p class="text-xs font-bold text-sub leading-relaxed">健康減重 2/3/4 連擊可額外 <b>-3% / -5% / -6%</b>（教練最高 <b>-7%</b>），健康 Lv4 享連擊護體；針劑藥效期美食門檻 -2！</p>
         </div>
         <div class="glass-card rounded-2xl p-3">
           <div class="font-black text-sky-600 dark:text-sky-400 mb-1">🪙 金幣經濟（可開關）& ⏱️ 倒數防掛機</div>
@@ -1121,7 +1656,7 @@ function switchTutorialTab(idx) {
       <div class="glass-card rounded-2xl p-3.5 space-y-1.5">
         <div class="font-black text-emerald-600 dark:text-emerald-400">💪 健康複利 vs 💉 三級瘦瘦針</div>
         <ul class="text-xs font-bold text-sub space-y-1 list-disc pl-5">
-          <li><b>❤️ Lv1～Lv5：</b>每回合基礎代謝自動 <b>-1% / -3% / -4% / -5% / -7%</b>；Lv3 解鎖「⚡步數×2」；Lv5 主動健康減重 ×1.3 倍。</li>
+          <li><b>❤️ Lv1～Lv5 疊層紅利：</b>每回自動 <b>-1%/-3%/-4%/-5%/-7%</b>；Lv3 壓制停藥反彈＋過起點-5%＋步數×2；Lv4 美食免骰＋<b>🛡️連擊護體</b>；Lv5 主動減重×1.3 且<b>溢出+1❤️直接轉-4%肥胖</b>！</li>
           <li><b>💉 三級強化瘦瘦針：</b>溫和日打（<b>-11%＋下回美食盾</b>）、長效週打（<b>立即-5%＋3回各-8%＝-29%</b>）、猛健樂（<b>立即-16%＋2回各-9%＝-34%</b>），且藥效期美食門檻 -2！</li>
           <li><b>🏥 四大診所專屬特色：</b>#5 體脂檢測送卡、#11 冷凍減脂體雕艙（-10% 零腸胃副作用）、#17 雙效雞尾酒處方（-12% & +1❤️）、#23 醫師監護安全療程（0% 副作用）。</li>
         </ul>
@@ -1158,7 +1693,7 @@ function switchTutorialTab(idx) {
       <div class="glass-card rounded-2xl p-4 space-y-2.5 text-xs font-bold text-sub leading-relaxed">
         <div class="text-base font-black text-emerald-600 dark:text-emerald-400">🚀 30 秒對戰上手攻略</div>
         <p>1️⃣ <b>選 3D 建模＋天賦＋開房</b>：在房間內就能自由切換 6 種可愛 3D 建模與 4 大天賦，預設「🎲🎲 雙骰快節奏」繞圈超流暢！</p>
-        <p>2️⃣ <b>出牌＋擲骰＋發表情</b>：輪到你時先點擊道具卡（長按看詳情），再點「🎲 擲骰子」；隨時可點「💬」在頭頂飄出嗆聲氣泡！</p>
+        <p>2️⃣ <b>開局 2 卡＋長按看增減益</b>：每人開局即發放 <b>2 張道具卡</b>（大亨 3 張）！長按任一「▲ 增益 / ▼ 減益」狀態標籤、頭像、健康度、手牌或 3D 地塊，都能立刻檢視具體數值與解法！</p>
         <p>3️⃣ <b>3D 場上互動</b>：使用美食陷害／飛輪結盟／偷換便當卡時，直接在你的 3D 棋盤上點選發光對手；長按任一地塊隨時偷看規則！</p>
         <p>4️⃣ <b>原班人馬再來一局</b>：賽後結算直接點「🔄 原班再來一局」，免重新輸入房號立刻換天賦再戰！</p>
       </div>`;

@@ -179,10 +179,32 @@ async function showBroadcastBanner(icon, title, sub, borderColor = '#10b981', ms
 
 function addHealth(p, delta, reason = '') {
   const before = p.health;
-  p.health = Math.max(0, Math.min(5, p.health + delta));
+  const rawNext = before + delta;
+  const overflow = delta > 0 ? Math.max(0, rawNext - 5) : 0;
+  p.health = Math.max(0, Math.min(5, rawNext));
+
   if (p.health !== before) {
     spawn3DFloatSprite(p, `${delta > 0 ? '+' : ''}${p.health - before} ❤️ (${reason})`, delta > 0 ? '#34d399' : '#fb7185');
     addBattleLog(`❤️ 【${p.name}】${reason}：健康度 ${before} → <b>${p.health}</b>`, delta > 0 ? 'good' : 'warn');
+  }
+
+  // v5.2 Lv5 Health Overflow Stacking Bonus: Every excess +1❤️ converts directly into -4% obesity!
+  if (overflow > 0) {
+    const perLoss = Math.abs(SharedGameConfig.HEALTH_OVERFLOW_LOSS || -4);
+    const totalLoss = overflow * perLoss;
+    const obBefore = Math.round(p.obesity);
+    p.obesity = Math.max(0, p.obesity - totalLoss);
+    p.healthLossTotal = (p.healthLossTotal || 0) + totalLoss;
+    const obAfter = Math.round(p.obesity);
+    spawn3DParticles(p.rig.root.position, 0x10b981, 22);
+    spawnShockwave(p.rig.root.position, 0x34d399);
+    if (NetworkAdapter.isHost()) {
+      NetworkAdapter.emitFX('particles', { playerId: p.id, colorHex: 0x10b981, count: 22, shockwave: true, sfx: 'good' });
+    }
+    spawn3DFloatSprite(p, `💪 滿級健康溢出 -${totalLoss}%!`, '#34d399');
+    addBattleLog(`💪 【${p.name}】健康已滿 Lv5，溢出的 +${overflow}❤️ 轉化為「肌力超載」：肥胖 ${obBefore}% → <b>${obAfter}%</b> (-${totalLoss}%)！`, 'good');
+    triggerCharacterCelebrate(p, 1.2);
+    SoundFX.good();
   }
   updateHUD();
 }
@@ -209,22 +231,29 @@ async function applyObesityChange(player, delta, reason = '', source = 'other', 
   let finalDelta = delta;
   let comboBonus = 0;
 
-  // v4.0: Drug injections (source==='drug') do NOT build fat-burn combo or multiply with Lv5 health!
+  // v5.2: 4-Stack Fat-Burn Combo (-3/-5/-6, Coach -7) + Lv4+ Combo Shield (drops by 1 instead of zero!)
   if (finalDelta < 0 && !isPassive && !noCombo && source !== 'drug') {
     player.combo = (player.combo || 0) + 1;
-    const maxComboBonus = player.talent === 'coach'
-      ? SharedGameConfig.COACH_COMBO_MAX
-      : SharedGameConfig.COMBO_BONUS_MAX;
-    if (player.combo >= 3) comboBonus = maxComboBonus;
-    else if (player.combo === 2) comboBonus = SharedGameConfig.COMBO_BONUS_2;
-    if (player.health >= 5) finalDelta = Math.round(finalDelta * SharedGameConfig.LV5_HEALTH_MULTIPLIER);
+    const c4Bonus = player.talent === 'coach'
+      ? (SharedGameConfig.COACH_COMBO_4 || -7)
+      : (SharedGameConfig.COMBO_BONUS_4 || -6);
+    if (player.combo >= 4) comboBonus = c4Bonus;
+    else if (player.combo === 3) comboBonus = SharedGameConfig.COMBO_BONUS_3 || -5;
+    else if (player.combo === 2) comboBonus = SharedGameConfig.COMBO_BONUS_2 || -3;
+    if (player.health >= 5) finalDelta = Math.round(finalDelta * (SharedGameConfig.LV5_HEALTH_MULTIPLIER || 1.3));
     finalDelta += comboBonus;
   } else if (finalDelta > 0 && !isPassive) {
-    if (player.combo >= 2) {
+    if (player.combo >= 2 && player.health >= 4) {
+      player.combo = Math.max(1, player.combo - 1);
+      spawn3DFloatSprite(player, `🛡️ 連擊護體! 保留x${player.combo}`, '#38bdf8');
+      addBattleLog(`🛡️ 【${player.name}】健康度 ≥ 4 觸發「連擊護體」！燃脂連擊未歸零，僅降 1 層保留 <b>x${player.combo}</b>！`, 'info');
+    } else if (player.combo >= 2) {
       spawn3DFloatSprite(player, '💔 燃脂連擊中斷!', '#f97316');
       addBattleLog(`💔 【${player.name}】變胖導致 🔥 燃脂連擊 x${player.combo} 中斷！`, 'warn');
+      player.combo = 0;
+    } else if (player.health < 4) {
+      player.combo = 0;
     }
-    player.combo = 0;
   }
 
   const before = Math.round(player.obesity);
@@ -268,12 +297,17 @@ async function runTurnPipeline() {
   GameState.cardUsedThisTurn = false;
   updateHUD();
 
-  // Final 2 Rounds Dual Golden Chests Sprint Mode!
-  if (GameState.activeIdx === 0 && !GameState.finalSprintAnnounced && GameState.round >= GameState.maxRounds - 1 && GameState.maxRounds >= 4) {
+  // Dual Golden Chests Sprint Mode! Triggers on Final 2 Rounds OR whenever any player drops <= 35% obesity!
+  const dualThr = SharedGameConfig.DUAL_CHEST_OBESITY_TRIGGER || 35;
+  const someoneNearWin = GameState.players.some(pl => pl.obesity <= dualThr);
+  if (!GameState.finalSprintAnnounced && GameState.maxRounds >= 4 && ((GameState.activeIdx === 0 && GameState.round >= GameState.maxRounds - 1) || someoneNearWin)) {
     GameState.finalSprintAnnounced = true;
-    await showBroadcastBanner('🔥', '最後 2 回合・逆轉衝刺期啟動！', '場上同時空降 2 座黃金寶箱！把握最後翻盤機會！', '#f59e0b', 2200);
+    const reasonSub = someoneNearWin
+      ? `已有玩家衝破 ${dualThr}% 大關！場上立刻空降 2 座黃金寶箱開啟逆轉衝刺！`
+      : '最後 2 回合！場上同時空降 2 座黃金寶箱！把握最後翻盤機會！';
+    await showBroadcastBanner('🔥', '雙黃金寶箱・逆轉衝刺期啟動！', reasonSub, '#f59e0b', 2100);
     if (!isSessionAlive(tok)) return;
-    addBattleLog('🔥 <b>【最後 2 回合逆轉期】</b>場上黃金寶箱擴增為 <b>2 座</b>，衝刺奪冠就在現在！', 'warn');
+    addBattleLog(`🔥 <b>【雙黃金寶箱逆轉期】</b>${reasonSub}`, 'warn');
     spawnGoldenChest(-1, 2);
   }
 
@@ -292,9 +326,9 @@ async function runTurnPipeline() {
   if (p.weakTurns > 0) {
     p.weakTurns--;
     p.weakActiveThisTurn = true;
-    await showBroadcastBanner('🤮', `【${p.name}】處於噁心虛弱狀態！`, '本回合無法出牌・移動步數固定為 1 格・藥效減半', '#f43f5e', 1700);
+    await showBroadcastBanner('🤮', `【${p.name}】處於噁心虛弱狀態！`, '本回合無法出牌・移動步數固定為 1 格・持續藥效降為 75%', '#f43f5e', 1700);
     if (!isSessionAlive(tok)) return;
-    addBattleLog(`🤮 【${p.name}】噁心虛弱生效：本回禁卡、步數鎖定 1 格、藥效減半！`, 'bad');
+    addBattleLog(`🤮 【${p.name}】噁心虛弱生效：本回禁卡、步數鎖定 1 格、持續藥效降為 75%！`, 'bad');
   }
 
   const passiveTable = SharedGameConfig.PASSIVE_HEALTH_LOSS || [0, 1, 3, 4, 5, 7];
@@ -311,20 +345,22 @@ async function runTurnPipeline() {
     await applyObesityChange(p, -actualDot, p.weakActiveThisTurn ? `${p.dotName} 藥效(虛弱75%)` : `${p.dotName} 持續藥效`, 'drug', true);
     if (!isSessionAlive(tok)) return;
     p.dotTurns--;
-    if (p.dotTurns === 0 && p.health < 2) {
+    const rebThr = SharedGameConfig.REBOUND_SUPPRESS_HEALTH || 3;
+    if (p.dotTurns === 0 && p.health < rebThr) {
       p.reboundTurns = Math.max(p.reboundTurns, 2);
       p.reboundGain = Math.max(p.reboundGain || 2, SharedGameConfig.REBOUND_NATURAL_GAIN);
       spawn3DFloatSprite(p, `⚠️ 停藥反彈期 (${p.reboundTurns}回)`, '#f97316');
-      addBattleLog(`⚠️ 【${p.name}】藥效結束且健康度 < 2，進入 ${p.reboundTurns} 回合「停藥反彈期」（每回 +${p.reboundGain}%）！`, 'warn');
+      addBattleLog(`⚠️ 【${p.name}】藥效結束且健康度 < ${rebThr}，進入 ${p.reboundTurns} 回合「停藥反彈期」（每回 +${p.reboundGain}%）！`, 'warn');
     }
     if (await checkWinCondition()) return;
   } else if (p.reboundTurns > 0) {
-    if (p.health < 2) {
+    const rebThr = SharedGameConfig.REBOUND_SUPPRESS_HEALTH || 3;
+    if (p.health < rebThr) {
       const rebAmt = p.reboundGain || SharedGameConfig.REBOUND_NATURAL_GAIN;
       await applyObesityChange(p, rebAmt, '停藥食慾反彈', 'other', true);
       if (!isSessionAlive(tok)) return;
     } else {
-      addBattleLog(`🛡️ 【${p.name}】健康度 ≥ 2，成功壓制本回合停藥自然反彈！`, 'good');
+      addBattleLog(`🛡️ 【${p.name}】健康度 ≥ ${rebThr}，成功壓制本回合停藥自然反彈！`, 'good');
     }
     p.reboundTurns--;
     if (p.reboundTurns === 0) p.reboundGain = SharedGameConfig.REBOUND_NATURAL_GAIN;
@@ -558,7 +594,7 @@ async function useItemCard(p, idx, fromRemote = false, presetTarget = null) {
     }, p);
   } else if (card.id === 'will') {
     p.foodShield = true;
-    await showBroadcastBanner('🛡️', `【${p.name}】啟動防彈意志力！`, '下次踩到美食格免檢直接克制並 -2%！', '#10b981');
+    await showBroadcastBanner('🛡️', `【${p.name}】啟動防彈意志力！`, '下次踩到美食格免檢直接克制並 -3%！', '#10b981');
     SoundFX.good();
   } else if (card.id === 'mealrep') {
     await showBroadcastBanner('🥤', `【${p.name}】使用代餐救急包！`, '立即 -6% 肥胖！', '#10b981');
@@ -924,6 +960,8 @@ function getSportOptions(p, tile) {
 }
 
 function getVeggieOptions(p, tile) {
+  const zenExtra = p.talent === 'zen' ? (SharedGameConfig.ZEN_VEGGIE_BONUS || 3) : 0;
+  const zenNote = zenExtra ? ` (自律-${zenExtra}%)` : '';
   const paidCost = GameState.economyEnabled ? SharedGameConfig.ECONOMY.VEGGIE_PAID_COST : 0;
   const costChip = paidCost > 0 ? [{ text: `🪙 花費 ${paidCost} 幣`, tone: 'warn' }] : [];
   const freeChip = GameState.economyEnabled ? [{ text: '🪙 免費 (0 幣)', tone: 'info' }] : [];
@@ -932,24 +970,24 @@ function getVeggieOptions(p, tile) {
     return [
       {
         icon: '🥦', label: '獨享滿滿愛心燙青菜',
-        effects: [...freeChip, { text: '📉 -7% 肥胖', tone: 'good' }, { text: '❤️ +1 健康度', tone: 'good' }],
-        action: async () => { await showBroadcastBanner('🥦', `【${p.name}】吃光媽媽愛心燙青菜！`, '-7% 肥胖・+1 健康度', '#22c55e'); addHealth(p, 1, tile.name); await applyObesityChange(p, -7, tile.name, 'health'); }
+        effects: [...freeChip, { text: `📉 -${7 + zenExtra}% 肥胖${zenNote}`, tone: 'good' }, { text: '❤️ +1 健康度', tone: 'good' }],
+        action: async () => { await showBroadcastBanner('🥦', `【${p.name}】吃光媽媽愛心燙青菜！`, `-${7 + zenExtra}% 肥胖・+1 健康度`, '#22c55e'); addHealth(p, 1, tile.name); await applyObesityChange(p, -(7 + zenExtra), tile.name, 'health'); }
       },
       {
         icon: '🤝', label: '外帶分享給盟友 (3D選角)',
-        effects: [...freeChip, { text: '📉 雙方各 -5% 肥胖', tone: 'good' }, { text: '❤️ 雙方各 +1 健康度', tone: 'info' }],
+        effects: [...freeChip, { text: `📉 自己-${5 + zenExtra}% / 盟友-5%`, tone: 'good' }, { text: '❤️ 雙方各 +1 健康度', tone: 'info' }],
         action: async () => {
           const ally = p.isAI
             ? AIEngine.pickBestTarget(p, 'ally')
             : await selectTargetIn3D(p, '🥦 分享愛心燙青菜', '請點選場上一名玩家一起分享燙青菜，雙方雙贏！');
           if (ally) {
-            await showBroadcastBanner('🤝', `【${p.name}】分享燙青菜給【${ally.name}】！`, '雙方同時 -5% 肥胖・各 +1 健康度！', '#22c55e');
+            await showBroadcastBanner('🤝', `【${p.name}】分享燙青菜給【${ally.name}】！`, `【${p.name}】-${5 + zenExtra}%・【${ally.name}】-5%・雙方各 +1 健康度！`, '#22c55e');
             await spawnProjectileVFX(p, ally, 0x22c55e);
             addHealth(p, 1, '愛心分享'); addHealth(ally, 1, '獲贈燙青菜');
-            await applyObesityChange(p, -5, '愛心分享', 'health');
+            await applyObesityChange(p, -(5 + zenExtra), '愛心分享', 'health');
             await applyObesityChange(ally, -5, '獲贈燙青菜', 'health');
           } else {
-            addHealth(p, 1, tile.name); await applyObesityChange(p, -5, tile.name, 'health');
+            addHealth(p, 1, tile.name); await applyObesityChange(p, -(5 + zenExtra), tile.name, 'health');
           }
         }
       }
@@ -959,13 +997,13 @@ function getVeggieOptions(p, tile) {
     return [
       {
         icon: '🥬', label: '雙倍高纖燃脂沙拉', disabled: !canAfford(p, paidCost),
-        effects: [...costChip, { text: '📉 -7% 肥胖', tone: 'good' }, { text: '❤️ +1 健康度', tone: 'good' }],
-        action: async () => { if (paidCost) addCoins(p, -paidCost, tile.name, true); await showBroadcastBanner('🥬', `【${p.name}】享用高纖沙拉吧！`, '-7% 肥胖・+1 健康度', '#22c55e'); addHealth(p, 1, tile.name); await applyObesityChange(p, -7, tile.name, 'health'); }
+        effects: [...costChip, { text: `📉 -${7 + zenExtra}% 肥胖${zenNote}`, tone: 'good' }, { text: '❤️ +1 健康度', tone: 'good' }],
+        action: async () => { if (paidCost) addCoins(p, -paidCost, tile.name, true); await showBroadcastBanner('🥬', `【${p.name}】享用高纖沙拉吧！`, `-${7 + zenExtra}% 肥胖・+1 健康度`, '#22c55e'); addHealth(p, 1, tile.name); await applyObesityChange(p, -(7 + zenExtra), tile.name, 'health'); }
       },
       {
         icon: '🍵', label: '腸胃舒緩調理盤 (專屬)',
-        effects: [...freeChip, { text: '📉 -4% 肥胖・+1❤️', tone: 'good' }, { text: '🩺 徹底清除虛弱/模糊/反彈', tone: 'info' }],
-        action: async () => { p.weakTurns = 0; p.blurredTurns = 0; p.reboundTurns = 0; await showBroadcastBanner('🍵', `【${p.name}】腸胃調理全身舒暢！`, '-4% 肥胖・+1 健康・清除所有異常', '#10b981'); addHealth(p, 1, '腸胃調理'); await applyObesityChange(p, -4, '腸胃調理', 'health'); }
+        effects: [...freeChip, { text: `📉 -${4 + zenExtra}% 肥胖・+1❤️${zenNote}`, tone: 'good' }, { text: '🩺 徹底清除虛弱/模糊/反彈', tone: 'info' }],
+        action: async () => { p.weakTurns = 0; p.blurredTurns = 0; p.reboundTurns = 0; await showBroadcastBanner('🍵', `【${p.name}】腸胃調理全身舒暢！`, `-${4 + zenExtra}% 肥胖・+1 健康・清除所有異常`, '#10b981'); addHealth(p, 1, '腸胃調理'); await applyObesityChange(p, -(4 + zenExtra), '腸胃調理', 'health'); }
       }
     ];
   }
@@ -973,26 +1011,26 @@ function getVeggieOptions(p, tile) {
     return [
       {
         icon: '🥑', label: '地中海酪梨高纖餐', disabled: !canAfford(p, paidCost),
-        effects: [...costChip, { text: '📉 -7% 肥胖', tone: 'good' }, { text: '❤️ +1 健康度', tone: 'good' }],
-        action: async () => { if (paidCost) addCoins(p, -paidCost, tile.name, true); await showBroadcastBanner('🥑', `【${p.name}】享用高纖地中海餐！`, '-7% 肥胖・+1 健康度', '#22c55e'); addHealth(p, 1, tile.name); await applyObesityChange(p, -7, tile.name, 'health'); }
+        effects: [...costChip, { text: `📉 -${7 + zenExtra}% 肥胖${zenNote}`, tone: 'good' }, { text: '❤️ +1 健康度', tone: 'good' }],
+        action: async () => { if (paidCost) addCoins(p, -paidCost, tile.name, true); await showBroadcastBanner('🥑', `【${p.name}】享用高纖地中海餐！`, `-${7 + zenExtra}% 肥胖・+1 健康度`, '#22c55e'); addHealth(p, 1, tile.name); await applyObesityChange(p, -(7 + zenExtra), tile.name, 'health'); }
       },
       {
         icon: '🛡️', label: '飽足抗誘惑輕食 (專屬)',
-        effects: [...freeChip, { text: '📉 -4% 肥胖・+1❤️', tone: 'good' }, { text: '🛡️ 獲得美食免疫護盾', tone: 'info' }],
-        action: async () => { p.foodShield = true; await showBroadcastBanner('🛡️', `【${p.name}】飽足感滿滿不怕美食！`, '-4% 肥胖・+1 健康・獲得美食免疫盾', '#10b981'); addHealth(p, 1, '地中海輕食'); await applyObesityChange(p, -4, '地中海輕食', 'health'); }
+        effects: [...freeChip, { text: `📉 -${4 + zenExtra}% 肥胖・+1❤️${zenNote}`, tone: 'good' }, { text: '🛡️ 獲得美食免疫護盾', tone: 'info' }],
+        action: async () => { p.foodShield = true; await showBroadcastBanner('🛡️', `【${p.name}】飽足感滿滿不怕美食！`, `-${4 + zenExtra}% 肥胖・+1 健康・獲得美食免疫盾`, '#10b981'); addHealth(p, 1, '地中海輕食'); await applyObesityChange(p, -(4 + zenExtra), '地中海輕食', 'health'); }
       }
     ];
   }
   return [
     {
       icon: '🥗', label: '高蛋白水煮燃脂盒', disabled: !canAfford(p, paidCost),
-      effects: [...costChip, { text: '📉 -8% 肥胖', tone: 'good' }, { text: '❤️ +1 健康度', tone: 'good' }],
-      action: async () => { if (paidCost) addCoins(p, -paidCost, tile.name, true); await showBroadcastBanner('🥗', `【${p.name}】享用高蛋白健康餐盒！`, '-8% 肥胖・+1 健康度', '#22c55e'); addHealth(p, 1, tile.name); await applyObesityChange(p, -8, tile.name, 'health'); }
+      effects: [...costChip, { text: `📉 -${8 + zenExtra}% 肥胖${zenNote}`, tone: 'good' }, { text: '❤️ +1 健康度', tone: 'good' }],
+      action: async () => { if (paidCost) addCoins(p, -paidCost, tile.name, true); await showBroadcastBanner('🥗', `【${p.name}】享用高蛋白健康餐盒！`, `-${8 + zenExtra}% 肥胖・+1 健康度`, '#22c55e'); addHealth(p, 1, tile.name); await applyObesityChange(p, -(8 + zenExtra), tile.name, 'health'); }
     },
     {
       icon: '🍱', label: '均衡機能調理餐',
-      effects: [...freeChip, { text: '📉 -4% 肥胖・+1❤️', tone: 'good' }, { text: '🩺 解除反彈期與減速', tone: 'info' }],
-      action: async () => { p.reboundTurns = 0; if (p.stepMod < 0) p.stepMod = 0; await showBroadcastBanner('🍱', `【${p.name}】均衡飲食穩定代謝！`, '-4% 肥胖・+1 健康・解除反彈與減速', '#10b981'); addHealth(p, 1, '均衡調理'); await applyObesityChange(p, -4, '均衡調理', 'health'); }
+      effects: [...freeChip, { text: `📉 -${4 + zenExtra}% 肥胖・+1❤️${zenNote}`, tone: 'good' }, { text: '🩺 解除反彈期與減速', tone: 'info' }],
+      action: async () => { p.reboundTurns = 0; if (p.stepMod < 0) p.stepMod = 0; await showBroadcastBanner('🍱', `【${p.name}】均衡飲食穩定代謝！`, `-${4 + zenExtra}% 肥胖・+1 健康・解除反彈與減速`, '#10b981'); addHealth(p, 1, '均衡調理'); await applyObesityChange(p, -(4 + zenExtra), '均衡調理', 'health'); }
     }
   ];
 }
@@ -1000,6 +1038,8 @@ function getVeggieOptions(p, tile) {
 function getClinicOptions(p, tile) {
   const locked = p.dotTurns > 0;
   const isVIP = p.talent === 'vip';
+  const vipExtra = isVIP ? (SharedGameConfig.VIP_INJECT_BONUS || 3) : 0;
+  const vipNote = vipExtra ? ` (VIP-${vipExtra}%)` : '';
   const discount = isVIP ? SharedGameConfig.ECONOMY.VIP_CLINIC_DISCOUNT : 0;
 
   const cMild   = GameState.economyEnabled ? Math.max(1, SharedGameConfig.ECONOMY.CLINIC_COSTS.mild   - discount) : 0;
@@ -1008,22 +1048,42 @@ function getClinicOptions(p, tile) {
   const cSpec   = GameState.economyEnabled ? Math.max(2, 6 - discount) : 0;
   const cSafeWk = GameState.economyEnabled ? Math.max(3, 9 - discount) : 0;
 
-  // VIP reduces side-effect risk by 10%!
   const rMildBloat  = isVIP ? 10 : 20;
   const rWeeklyNaus = isVIP ? 25 : 35;
   const rStrongNaus = isVIP ? 30 : 40;
   const rStrongBlur = isVIP ? 10 : 15;
   const rStrongSafe = 100 - rStrongNaus - rStrongBlur;
 
-  // Bespoke 1st option tailored to each of the 4 clinics!
-  let specialtyOption;
+  // ALWAYS available 0-coin, never-locked Health Consultation option (Prevents ALL clinic soft-locks & supports pure-health play!)
+  const freeConsultOption = {
+    icon: '🩺', label: tile.variant === 'c1' ? '精密體脂檢測與衛教 (專屬)' : '免費衛教諮詢',
+    effects: [
+      ...(GameState.economyEnabled ? [{ text: '🪙 免費 (0 幣)', tone: 'info' }] : []),
+      { text: tile.variant === 'c1' ? '❤️ +1 健康度・🃏 +1 道具卡' : '❤️ +1 健康度 (Lv5滿級轉-4%)', tone: 'good' },
+      { text: '✅ 0% 副作用・永不鎖定', tone: 'info' }
+    ],
+    action: async () => {
+      if (tile.variant === 'c1') {
+        await showBroadcastBanner('🩺', `【${p.name}】完成精密體脂檢測！`, '+1 健康度・獲贈 1 張道具卡', '#10b981');
+        addHealth(p, 1, '體脂檢測衛教');
+        giveRandomCard(p);
+      } else {
+        await showBroadcastBanner('🩺', `【${p.name}】選擇醫師衛教諮詢！`, '+1 健康度・穩健累積代謝複利', '#10b981');
+        addHealth(p, 1, '衛教諮詢');
+      }
+      SoundFX.good(); await sleep(650);
+    }
+  };
+
+  // Bespoke specialty treatment on c2 / c3 / c4
+  const specialtyList = [];
   if (tile.variant === 'c2') {
-    const cryoLoss = GameState.economyEnabled ? 10 : 8;
-    specialtyOption = {
+    const cryoLoss = (GameState.economyEnabled ? 10 : 8) + vipExtra;
+    specialtyList.push({
       icon: '✨', label: '冷凍減脂體雕艙 (專屬)', disabled: !canAfford(p, cSpec),
       effects: [
         ...(cSpec ? [{ text: `🪙 花費 ${cSpec} 幣`, tone: 'warn' }] : []),
-        { text: `📉 立即 -${cryoLoss}% 肥胖 (非侵入)`, tone: 'info' },
+        { text: `📉 立即 -${cryoLoss}% 肥胖${vipNote}`, tone: 'info' },
         { text: '✅ 0% 腸胃副作用・🦵下回-1步', tone: 'good' }
       ],
       action: async () => {
@@ -1032,14 +1092,14 @@ function getClinicOptions(p, tile) {
         await showBroadcastBanner('✨', `【${p.name}】體驗冷凍減脂體雕艙！`, `立即 -${cryoLoss}% 肥胖・0% 腸胃副作用・術後水腫下回 -1 步`, '#0ea5e9');
         await applyObesityChange(p, -cryoLoss, '冷凍減脂體雕', 'drug');
       }
-    };
+    });
   } else if (tile.variant === 'c3') {
-    const cockLoss = GameState.economyEnabled ? 12 : 10;
-    specialtyOption = {
+    const cockLoss = (GameState.economyEnabled ? 12 : 10) + vipExtra;
+    specialtyList.push({
       icon: '🧪', label: '雙效雞尾酒處方 (專屬)', disabled: !canAfford(p, cSpec),
       effects: [
         ...(cSpec ? [{ text: `🪙 花費 ${cSpec} 幣`, tone: 'warn' }] : []),
-        { text: `📉 立即 -${cockLoss}% & +1❤️`, tone: 'good' },
+        { text: `📉 立即 -${cockLoss}% & +1❤️${vipNote}`, tone: 'good' },
         { text: '🩺 解除反彈與虛弱 (0%風險)', tone: 'info' }
       ],
       action: async () => {
@@ -1049,56 +1109,48 @@ function getClinicOptions(p, tile) {
         addHealth(p, 1, '雞尾酒營養處方');
         await applyObesityChange(p, -cockLoss, '雙效雞尾酒處方', 'drug');
       }
-    };
+    });
   } else if (tile.variant === 'c4') {
     const safeTurns = GameState.economyEnabled ? 3 : 2;
-    const totalSafeLoss = 5 + safeTurns * 8;
-    specialtyOption = {
+    const safeInst = 5 + vipExtra;
+    const totalSafeLoss = safeInst + safeTurns * 8;
+    specialtyList.push({
       icon: '🛡️', label: '醫師監護安全療程 (專屬)', disabled: locked || !canAfford(p, cSafeWk),
       effects: [
         ...(cSafeWk ? [{ text: `🪙 花費 ${cSafeWk} 幣`, tone: 'warn' }] : []),
-        { text: `📉 立即-5% + ${safeTurns}回各-8% (共-${totalSafeLoss}%)`, tone: 'purple' },
+        { text: `📉 立即-${safeInst}% + ${safeTurns}回各-8% (共-${totalSafeLoss}%)`, tone: 'purple' },
         { text: '✅ 止吐護胃處方・0% 副作用！', tone: 'good' }
       ],
       action: async () => {
         if (cSafeWk) addCoins(p, -cSafeWk, '醫師監護療程', true);
         await handleInjection(p, {
-          name: '監護長效針', instant: 5, dotTurns: safeTurns, dotAmt: 8,
+          name: '監護長效針', instant: safeInst, dotTurns: safeTurns, dotAmt: 8,
           noSideEffect: true, reboundGain: 2
         });
       }
-    };
-  } else {
-    // c1: Community Clinic A -> Free Body Composition Scan (+1❤️ & +1 Card!)
-    specialtyOption = {
-      icon: '🩺', label: '精密體脂檢測與衛教 (專屬)',
-      effects: [
-        ...(GameState.economyEnabled ? [{ text: '🪙 免費 (0 幣)', tone: 'info' }] : []),
-        { text: '❤️ +1 健康度・🃏 +1 道具卡', tone: 'good' },
-        { text: '✅ 0% 副作用風險', tone: 'info' }
-      ],
-      action: async () => {
-        await showBroadcastBanner('🩺', `【${p.name}】完成精密體脂檢測！`, '+1 健康度・獲贈 1 張道具卡', '#10b981');
-        addHealth(p, 1, '體脂檢測衛教');
-        giveRandomCard(p);
-        SoundFX.good(); await sleep(650);
-      }
-    };
+    });
   }
 
+  const mildInst = 11 + vipExtra;
+  const wkInst   = 5 + vipExtra;
+  const wkTotal  = wkInst + 24;
+  const strInst  = 16 + vipExtra;
+  const strTotal = strInst + 18;
+
   return [
-    specialtyOption,
+    freeConsultOption,
+    ...specialtyList,
     {
       icon: '💉', label: '溫和日打型 (善纖達)', disabled: locked || !canAfford(p, cMild),
       effects: [
         ...(cMild ? [{ text: `🪙 花費 ${cMild} 幣`, tone: 'warn' }] : []),
-        { text: '📉 立即 -11% & 🛡️下回美食免檢', tone: 'purple' },
+        { text: `📉 立即 -${mildInst}% & 🛡️下回美食免檢${vipNote}`, tone: 'purple' },
         { text: `⚠️ ${rMildBloat}% 胃脹氣 (下回步數-1)`, tone: 'warn' }
       ],
       action: async () => {
         if (cMild) addCoins(p, -cMild, '溫和日打', true);
         await handleInjection(p, {
-          name: '溫和日打', instant: 11, dotTurns: 0, dotAmt: 0, grantFoodShield: true,
+          name: '溫和日打', instant: mildInst, dotTurns: 0, dotAmt: 0, grantFoodShield: true,
           risk: [{ label: '安全過關', prob: 100 - rMildBloat, type: 'safe', color: '#10b981' }, { label: '輕微脹氣', prob: rMildBloat, type: 'bloat', color: '#f59e0b' }]
         });
       }
@@ -1107,13 +1159,13 @@ function getClinicOptions(p, tile) {
       icon: '🧬', label: '長效週打型 (GLP-1)', disabled: locked || !canAfford(p, cWeekly),
       effects: [
         ...(cWeekly ? [{ text: `🪙 花費 ${cWeekly} 幣`, tone: 'warn' }] : []),
-        { text: '📉 立即-5% + 3回各-8% (共-29%)', tone: 'purple' },
-        { text: `💊 藥效期美食門檻-2・🤮${rWeeklyNaus}%虛弱`, tone: 'bad' }
+        { text: `📉 立即-${wkInst}% + 3回各-8% (共-${wkTotal}%)`, tone: 'purple' },
+        { text: `💊 抑食-2・🤮${rWeeklyNaus}%虛弱 (健康<3反彈)`, tone: 'bad' }
       ],
       action: async () => {
         if (cWeekly) addCoins(p, -cWeekly, '長效週打', true);
         await handleInjection(p, {
-          name: '長效週打', instant: 5, dotTurns: 3, dotAmt: 8, reboundGain: 2,
+          name: '長效週打', instant: wkInst, dotTurns: 3, dotAmt: 8, reboundGain: 2,
           risk: [{ label: '安全過關', prob: 100 - rWeeklyNaus, type: 'safe', color: '#10b981' }, { label: '噁心虛弱', prob: rWeeklyNaus, type: 'nausea', color: '#f43f5e' }]
         });
       }
@@ -1122,13 +1174,13 @@ function getClinicOptions(p, tile) {
       icon: '⚡', label: '強效雙重型 (猛健樂)', disabled: locked || !canAfford(p, cStrong),
       effects: [
         ...(cStrong ? [{ text: `🪙 花費 ${cStrong} 幣`, tone: 'warn' }] : []),
-        { text: '📉 立即-16% + 2回各-9% (共-34%)', tone: 'purple' },
+        { text: `📉 立即-${strInst}% + 2回各-9% (共-${strTotal}%)`, tone: 'purple' },
         { text: `💊 抑食-2・🤮${rStrongNaus}%虛弱 / ${rStrongBlur}%模糊`, tone: 'bad' }
       ],
       action: async () => {
         if (cStrong) addCoins(p, -cStrong, '猛健樂', true);
         await handleInjection(p, {
-          name: '猛健樂', instant: 16, dotTurns: 2, dotAmt: 9, reboundGain: 3,
+          name: '猛健樂', instant: strInst, dotTurns: 2, dotAmt: 9, reboundGain: 3,
           risk: [{ label: '安全過關', prob: rStrongSafe, type: 'safe', color: '#10b981' }, { label: '噁心虛弱', prob: rStrongNaus, type: 'nausea', color: '#f43f5e' }, { label: '視力模糊', prob: rStrongBlur, type: 'blur', color: '#a855f7' }]
         });
       }
@@ -1166,14 +1218,14 @@ async function resolveLandedTile(p, tile) {
     if (p.foodShield) {
       p.foodShield = false;
       await showBroadcastBanner('🛡️', `【${p.name}】抑食／意志力護盾生效！`, `直接免疫「${tile.name}」並反過來 -3% 肥胖！`, '#10b981');
-      await applyObesityChange(p, -3, '護盾克制美食', 'health', { noCombo: true });
+      await applyObesityChange(p, -3, '護盾克制美食', 'health', { noCombo: p.talent !== 'zen' });
     } else {
       const isZen = p.talent === 'zen';
       const zenBonus = isZen ? 1 : 0;
       const drugSuppress = p.dotTurns > 0 ? 2 : 0;
       const threshold = Math.min(6, Math.max(1, 4 - p.health - zenBonus - drugSuppress + (isRebounding ? 1 : 0)));
       const autoPass = threshold <= 1;
-      const zenRewardTxt = isZen ? '🧘 自律達人再 -3% 肥胖' : '🔥 0% 變化且保護連擊不斷';
+      const zenRewardTxt = isZen ? '🧘 自律達人 -3% 且疊加燃脂連擊！' : '🔥 0% 變化且保護連擊不斷';
       const passReason = drugSuppress > 0 ? '💊 瘦瘦針抑食生效，對高熱量完全沒胃口！' : '超強自律無視美食誘惑！';
       await presentEventModal({
         icon: tile.icon, badge: '美食誘惑格', title: tile.name,
@@ -1190,7 +1242,7 @@ async function resolveLandedTile(p, tile) {
               if (autoPass) {
                 await showBroadcastBanner('🛡️', `【${p.name}】${passReason}`, isZen ? '免疫發胖並觸發 🧘 自律達人 -3% 肥胖！' : '免疫發胖（0%）並保護燃脂連擊不斷！', '#10b981');
                 addBattleLog(`🛡️ 【${p.name}】直接免疫「${tile.name}」（免擲骰）！`, 'good');
-                if (isZen) await applyObesityChange(p, -3, '自律克制美食', 'health', { noCombo: true });
+                if (isZen) await applyObesityChange(p, -3, '自律克制美食', 'health', { noCombo: false });
                 else { SoundFX.good(); await sleep(650); }
                 return;
               }
@@ -1202,7 +1254,7 @@ async function resolveLandedTile(p, tile) {
               if (ok) {
                 await showBroadcastBanner('💪', `【${p.name}】成功抵擋美食誘惑！`, isZen ? '克制成功並觸發 🧘 自律達人 -3% 肥胖！' : '免疫發胖（0%）並保護連擊不斷！', '#10b981');
                 addBattleLog(`💪 【${p.name}】克制住「${tile.name}」誘惑！`, 'good');
-                if (isZen) await applyObesityChange(p, -3, '自律克制美食', 'health', { noCombo: true });
+                if (isZen) await applyObesityChange(p, -3, '自律克制美食', 'health', { noCombo: false });
                 else { SoundFX.good(); await sleep(650); }
               } else {
                 await showBroadcastBanner('🤤', `【${p.name}】破功狂嗑${tile.name}！`, `+${totalGain}% 肥胖`, '#f43f5e');
@@ -1235,7 +1287,7 @@ async function resolveLandedTile(p, tile) {
       icon: '💉', badge: '醫療減重診所', title: tile.name,
       desc: locked
         ? `⚠️ 體內已有「${p.dotName}」藥效持續中，針劑類選項已鎖定（仍可使用本院專屬特色服務）！`
-        : (isVIP ? '💎 醫美 VIP 天賦生效：針劑副作用風險 -10%' + (GameState.economyEnabled ? '、療程費用 -2 🪙！' : '！') : tile.desc),
+        : (isVIP ? '💎 醫美 VIP 天賦生效：療程額外 -3% 肥胖、副作用風險 -10%' + (GameState.economyEnabled ? '、費用 -2 🪙！' : '！') : tile.desc),
       options: getClinicOptions(p, tile)
     }, p);
   } else if (tile.type === 'fate') {

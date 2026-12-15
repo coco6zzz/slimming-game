@@ -1,5 +1,5 @@
 /* =====================================================================================
-   [MODULE] AIEngine (v5.0 智慧 AI 電腦補位決策引擎 — 支援四大診所專屬療程與 16 張生活卡)
+   [MODULE] AIEngine (v5.2 智慧 AI 電腦補位決策引擎 — 支援四大診所專屬療程與 16 張生活卡)
    ===================================================================================== */
 const AIEngine = (() => {
   function pickBestTarget(actor, intent = 'prank') {
@@ -74,7 +74,7 @@ const AIEngine = (() => {
 
       if (style === 'gym') {
         if (txt.includes('健康') || txt.includes('❤️')) score += 13;
-        if (txt.includes('體脂檢測') || txt.includes('雞尾酒') || txt.includes('核心增肌') || txt.includes('穩定') || txt.includes('自律') || txt.includes('聽講')) score += 11;
+        if (txt.includes('體脂檢測') || txt.includes('免費衛教') || txt.includes('雞尾酒') || txt.includes('核心增肌') || txt.includes('穩定') || txt.includes('自律') || txt.includes('聽講')) score += 12;
         if (txt.includes('猛健樂') || txt.includes('水貨') || txt.includes('斷食')) score -= 12;
         if (txt.includes('免疫') || txt.includes('克制')) score += 8;
       } else if (style === 'drug') {
@@ -84,8 +84,8 @@ const AIEngine = (() => {
         if (txt.includes('-9%') || txt.includes('-11%') || txt.includes('-16%') || txt.includes('-29%') || txt.includes('-34%')) score += 10;
         if (txt.includes('體脂檢測')) score -= 6;
       } else {
-        if (actor.health < 2 && (txt.includes('健康') || txt.includes('❤️') || txt.includes('體脂檢測') || txt.includes('雞尾酒'))) score += 14;
-        if (actor.health >= 2 && (txt.includes('醫師監護') || txt.includes('長效') || txt.includes('猛健樂') || txt.includes('冷凍減脂'))) score += 13;
+        if (actor.health < 3 && (txt.includes('健康') || txt.includes('❤️') || txt.includes('免費衛教') || txt.includes('體脂檢測') || txt.includes('雞尾酒'))) score += 14;
+        if (actor.health >= 3 && (txt.includes('醫師監護') || txt.includes('長效') || txt.includes('猛健樂') || txt.includes('冷凍減脂'))) score += 13;
         if (actor.sideEffectShield && txt.includes('猛健樂')) score += 22;
         if (txt.includes('克制') || txt.includes('免疫')) score += 8;
         if (txt.includes('-8%') || txt.includes('-9%') || txt.includes('-7%')) score += 6;

@@ -448,6 +448,7 @@ const NetworkAdapter = (() => {
         dotAmount: p.dotAmount,
         dotName: p.dotName,
         reboundTurns: p.reboundTurns,
+        reboundGain: p.reboundGain || SharedGameConfig.REBOUND_NATURAL_GAIN,
         weakTurns: p.weakTurns,
         weakActiveThisTurn: p.weakActiveThisTurn,
         blurredTurns: p.blurredTurns,

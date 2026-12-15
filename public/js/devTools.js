@@ -181,7 +181,7 @@ function runAutoSmokeTest() {
     ['18 命運 + 10 全場突發事件', FATE_EVENTS.length === 18 && GLOBAL_EVENTS.length === 10],
     ['3D 場景/雙骰子/雙黃金寶箱就緒', Boolean(scene && camera && renderer && dieMesh && dieMesh2 && chestMeshes.length === 2)],
     ['黃金寶箱已生成', GameState.chestTiles.length >= 1],
-    ['Models3D / FXOverlay / ObesityChart / AI 就緒', typeof Models3D === 'object' && typeof FXOverlay === 'object' && typeof ObesityChart === 'object' && typeof AIEngine === 'object']
+    ['Models3D / FXOverlay / ObesityChart / 狀態檢視器就緒', typeof Models3D === 'object' && typeof FXOverlay === 'object' && typeof ObesityChart === 'object' && typeof getPlayerStatusEffects === 'function' && SharedGameConfig.INITIAL_CARDS === 2]
   ];
   const out = checks.map(([name, ok]) => `${ok ? '[PASS]' : '[FAIL]'} ${name}`).join('\n');
   document.getElementById('dev-smoke-out').textContent = out;

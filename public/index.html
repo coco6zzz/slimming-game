@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>瘦身大作戰：瘦瘦針與健康的博弈 v5.0（數值強化 × 四大診所與三級針劑差異化版）</title>
+  <title>瘦身大作戰：瘦瘦針與健康的博弈 v5.2（健康滿層疊加紅利 × 診所防卡死 × 全流派精準平衡版）</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script>tailwind.config = { darkMode: 'class' };</script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
@@ -66,9 +66,9 @@
     <div class="glass-panel rounded-2xl sm:rounded-3xl w-full max-w-2xl p-4 sm:p-6 my-auto max-h-[94dvh] overflow-y-auto">
       <div class="flex items-start justify-between gap-2.5 mb-3">
         <div class="min-w-0">
-          <span class="inline-block px-2.5 py-0.5 rounded-full bg-emerald-500 text-white text-[11px] font-black tracking-wider mb-1">v5.0 數值大幅強化 × 四大診所與三級針劑差異化版</span>
+          <span class="inline-block px-2.5 py-0.5 rounded-full bg-emerald-500 text-white text-[11px] font-black tracking-wider mb-1">v5.2 健康滿層疊加紅利 × 診所防卡死修復 × 四天賦精準平衡版</span>
           <h1 class="text-xl sm:text-2xl md:text-3xl font-black text-main leading-tight">瘦身大作戰：瘦瘦針與健康的博弈</h1>
-          <p class="text-[11px] sm:text-xs font-bold text-sub mt-0.5">三級暴瘦針劑(-11%~-34%)・四大診所專屬療程・16 張生活互動卡・結算波動曲線圖</p>
+          <p class="text-[11px] sm:text-xs font-bold text-sub mt-0.5">健康Lv4連擊護體/Lv5溢出燃脂・4大診所0卡死・開局雙道具・完整增減益長按檢視</p>
         </div>
         <button onclick="openTutorialModal()" class="btn-game shrink-0 px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-xl sm:rounded-2xl bg-sky-500 text-white text-xs font-black shadow">📖 規則</button>
       </div>
@@ -380,7 +380,7 @@
           <div id="dev-fates-grid" class="grid grid-cols-2 gap-1"></div>
         </div>
         <div class="glass-card p-2.5 rounded-2xl">
-          <div class="font-black text-sub mb-1.5">🃏 塞入 14 種生活道具卡</div>
+          <div class="font-black text-sub mb-1.5">🃏 塞入 16 種生活道具卡</div>
           <div id="dev-cards-list" class="space-y-1"></div>
         </div>
         <div class="glass-card p-2.5 rounded-2xl">
@@ -410,26 +410,37 @@
       <div id="emote-grid" class="flex flex-wrap gap-1.5 justify-end"></div>
     </div>
 
-    <!-- Bottom Action Dock: Clean 2-row on Mobile Portrait, Single-row on Desktop & Mobile Landscape -->
-    <div id="bottom-dock" class="pointer-events-auto glass-panel rounded-2xl sm:rounded-3xl px-2.5 py-2 sm:px-3.5 sm:py-2.5 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-2">
-      <!-- Row 1 (Mobile) / Left (Desktop): Avatar + Compact Stats + Mobile Action Buttons -->
-      <div class="flex items-center justify-between gap-2 min-w-0 md:flex-initial">
-        <div class="flex items-center gap-2 sm:gap-2.5 min-w-0 flex-1">
-          <div id="dock-avatar" class="w-9 h-9 sm:w-11 sm:h-11 rounded-xl sm:rounded-2xl flex items-center justify-center text-white text-lg sm:text-xl font-black shrink-0 shadow">🏋️</div>
-          <div class="min-w-0 flex-1">
+    <!-- Bottom Action Dock: Enhanced Panel + Clear Buff/Debuff Status Bar (Long-Press for Details!) -->
+    <div id="bottom-dock" class="pointer-events-auto glass-panel rounded-2xl sm:rounded-3xl px-2.5 py-2 sm:px-3.5 sm:py-2.5 flex flex-col gap-1.5">
+      <!-- Row 1: Character Profile + Core Stats + Dedicated Buff/Debuff Status Strip -->
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 sm:gap-2.5 min-w-0">
+        <div class="flex items-center gap-2 sm:gap-2.5 min-w-0 shrink-0">
+          <button id="dock-avatar" data-inspect-self="profile" title="長按或點擊查看完整狀態報告"
+            class="stat-inspectable w-9 h-9 sm:w-11 sm:h-11 rounded-xl sm:rounded-2xl flex items-center justify-center text-white text-lg sm:text-xl font-black shrink-0 shadow ring-2 ring-white/70">🏋️</button>
+          <div class="min-w-0">
             <div class="flex items-center gap-1 sm:gap-1.5 flex-wrap">
               <span id="dock-name" class="text-xs sm:text-sm font-black text-main truncate max-w-[96px] sm:max-w-[140px]">玩家 1</span>
-              <span id="dock-obesity" class="chip chip-bad">80%</span>
-              <span id="dock-health" class="chip chip-good">❤️0/5</span>
-              <span id="dock-coins" class="hidden chip chip-warn">🪙10</span>
+              <span id="dock-obesity" data-inspect-self="obesity" title="長按查看肥胖進度與連擊" class="stat-inspectable chip chip-bad">80%</span>
+              <span id="dock-health" data-inspect-self="health" title="長按查看健康複利表" class="stat-inspectable chip chip-good">❤️0/5</span>
+              <span id="dock-coins" data-inspect-self="coins" title="長按查看金幣收支說明" class="hidden stat-inspectable chip chip-warn">🪙10</span>
+              <button id="dock-status-summary-btn" data-inspect-self="profile" title="查看所有增減益明細"
+                class="stat-inspectable px-1.5 py-0.5 rounded-full bg-sub border bd-main text-[10px] font-black text-sub flex items-center gap-1 shrink-0">
+                <span id="dock-buff-cnt" class="text-emerald-600 dark:text-emerald-400">▲0</span>
+                <span id="dock-debuff-cnt" class="text-rose-600 dark:text-rose-400">▼0</span>
+              </button>
             </div>
-            <div id="dock-status" class="flex items-center gap-1 overflow-x-auto no-scrollbar mt-0.5 text-[10px] sm:text-[11px] font-bold text-mute">長按地塊或手牌看詳情</div>
           </div>
+        </div>
+
+        <!-- Dedicated Buff / Debuff Status Bar (Every pill supports long-press to inspect!) -->
+        <div id="dock-status-wrap" class="dock-status-bar flex items-center gap-1.5 min-w-0 flex-1 overflow-x-auto no-scrollbar">
+          <span class="text-[10px] font-black text-mute shrink-0 select-none">狀態</span>
+          <div id="dock-status" class="flex items-center gap-1 min-w-0 flex-nowrap"></div>
         </div>
       </div>
 
-      <!-- Row 2 (Mobile) / Center+Right (Desktop): Swipeable Cards + Emote + Roll -->
-      <div class="flex items-center justify-between gap-2 min-w-0 flex-1">
+      <!-- Row 2: Swipeable Hand Cards + Quick Emote + Double Step + Roll -->
+      <div class="flex items-center justify-between gap-2 min-w-0 pt-1 border-t bd-main">
         <div id="dock-cards" class="flex items-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar py-0.5 flex-1 min-w-0"></div>
         <div class="flex items-center gap-1.5 shrink-0">
           <button onclick="toggleEmoteDrawer()" title="發送快捷表情" class="btn-game w-9 h-9 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl glass-card text-base sm:text-lg flex items-center justify-center shrink-0">💬</button>
@@ -444,7 +455,7 @@
 
   <!-- ==================== EVENT CHOICE MODAL ==================== -->
   <div id="event-modal" class="hidden fixed inset-0 z-50 flex items-start sm:items-center justify-center p-2.5 sm:p-4 bg-slate-900/55 backdrop-blur-sm overflow-y-auto">
-    <div id="ev-panel-card" class="glass-panel rounded-2xl sm:rounded-3xl w-full max-w-3xl my-auto max-h-[92dvh] overflow-y-auto overflow-x-hidden">
+    <div id="ev-panel-card" class="glass-panel rounded-2xl sm:rounded-3xl w-full max-w-4xl my-auto max-h-[92dvh] overflow-y-auto overflow-x-hidden">
       <div id="ev-header-bar" class="h-2.5 w-full bg-gradient-to-r from-emerald-500 to-teal-500"></div>
       <div class="p-4 sm:p-6">
       <div class="flex items-center gap-3 sm:gap-4 mb-2">
@@ -519,7 +530,7 @@
     <div class="glass-panel rounded-2xl sm:rounded-3xl w-full max-w-3xl max-h-[90dvh] flex flex-col overflow-hidden">
       <div class="flex items-center justify-between p-3.5 sm:p-4 border-b bd-main">
         <div>
-          <h2 class="text-base sm:text-xl font-black text-main">📖 玩法與規則詳細教學（v5.0 深度強化版）</h2>
+          <h2 class="text-base sm:text-xl font-black text-main">📖 玩法與規則詳細教學（v5.2 精準平衡版）</h2>
           <p class="text-[11px] sm:text-xs font-bold text-mute">遊戲中隨時可查看，關閉後無縫繼續對局</p>
         </div>
         <button onclick="closeTutorialModal()" class="btn-game w-8 h-8 rounded-full bg-sub text-main font-black shrink-0">✕</button>

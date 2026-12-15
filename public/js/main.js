@@ -1,5 +1,5 @@
 /* =====================================================================================
-   [MODULE 8] Main Bootstrap (v4.2 應用程式入口點)
+   [MODULE 8] Main Bootstrap (v5.1 應用程式入口點)
    ===================================================================================== */
 window.addEventListener('DOMContentLoaded', () => {
   FXOverlay.init();
@@ -8,6 +8,7 @@ window.addEventListener('DOMContentLoaded', () => {
   renderEntryTalents();
   renderSetupTeams();
   renderEmoteButtons();
+  setupStatusInspectorHandlers();
   syncSettingsUI();
   animateLoop();
   NetworkAdapter.init();
