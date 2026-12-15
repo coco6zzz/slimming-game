@@ -528,6 +528,10 @@ function selectTargetIn3D(actor, title, desc) {
   return new Promise(resolve => {
     const valid = GameState.players.filter(p => p.id !== actor.id);
     if (valid.length === 0) { resolve(null); return; }
+    if (actor && actor.isAI) {
+      setTimeout(() => resolve(AIEngine.pickBestTarget(actor, title.includes('分享') || title.includes('SPA') ? 'ally' : 'prank')), 550);
+      return;
+    }
 
     GameState.phaseBeforeTarget = GameState.phase;
     GameState.phase = 'TARGETING';

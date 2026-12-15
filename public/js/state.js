@@ -22,6 +22,8 @@ const GameState = {
   economyEnabled: false,
   turnTimerSec: 25,
   timerRemaining: 0,
+  historyLabels: ['開局'],
+  lastGameOverPayload: null,
   battleLogs: [],
   localSlots: [
     { name: '玩家 1', talent: 'coach',  isAI: false, aiStyle: null },

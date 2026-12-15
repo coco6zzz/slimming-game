@@ -17,7 +17,7 @@ const io = new Server(server, {
 app.use(express.static(path.join(__dirname, '..', 'public')));
 
 app.get('/health', (req, res) => {
-  res.json({ ok: true, version: '3.5.0', rooms: roomManager.rooms.size, uptime: Math.round(process.uptime()) });
+  res.json({ ok: true, version: '4.0.0', rooms: roomManager.rooms.size, uptime: Math.round(process.uptime()) });
 });
 
 io.on('connection', (socket) => {
@@ -52,6 +52,7 @@ io.on('connection', (socket) => {
         isReconnect: true
       });
       socket.emit('game:state', { snapshot: room.lastSnapshot });
+      if (room.gameOverPayload) socket.emit('game:fx', { fxType: 'gameOver', payload: room.gameOverPayload });
     }
   });
 
@@ -139,6 +140,7 @@ io.on('connection', (socket) => {
   socket.on('host:fx', ({ code, fxType, payload }) => {
     const room = roomManager.getRoom(code);
     if (!room || room.hostSocketId !== socket.id) return;
+    if (fxType === 'gameOver') room.gameOverPayload = payload;
     socket.to(room.code).emit('game:fx', { fxType, payload });
   });
 
@@ -187,5 +189,5 @@ io.on('connection', (socket) => {
 
 const PORT = process.env.PORT || 3000;
 server.listen(PORT, '0.0.0.0', () => {
-  console.log(`🚀 瘦身大作戰 v3.5（繽紛派對 3D 微縮沙盤 × 全動畫演出強化版）已啟動：http://localhost:${PORT}`);
+  console.log(`🚀 瘦身大作戰 v4.0（全平衡調校 × 結算波動曲線圖 × 繽紛 3D 沙盤）已啟動：http://localhost:${PORT}`);
 });

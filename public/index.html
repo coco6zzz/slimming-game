@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>瘦身大作戰：瘦瘦針與健康的博弈 v3.5（繽紛派對 3D 微縮沙盤 × 動態演出強化版）</title>
+  <title>瘦身大作戰：瘦瘦針與健康的博弈 v4.0（全平衡調校 × 結算波動曲線圖 × 繽紛 3D 沙盤）</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script>tailwind.config = { darkMode: 'class' };</script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
@@ -66,7 +66,7 @@
     <div class="glass-panel rounded-2xl sm:rounded-3xl w-full max-w-2xl p-4 sm:p-6 my-auto max-h-[94dvh] overflow-y-auto">
       <div class="flex items-start justify-between gap-2.5 mb-3">
         <div class="min-w-0">
-          <span class="inline-block px-2.5 py-0.5 rounded-full bg-emerald-500 text-white text-[11px] font-black tracking-wider mb-1">v3.5 繽紛派對色彩 × 全動畫演出升級版</span>
+          <span class="inline-block px-2.5 py-0.5 rounded-full bg-emerald-500 text-white text-[11px] font-black tracking-wider mb-1">v4.0 全數值平衡調校 × 結算波動曲線圖 × 繽紛 3D 沙盤</span>
           <h1 class="text-xl sm:text-2xl md:text-3xl font-black text-main leading-tight">瘦身大作戰：瘦瘦針與健康的博弈</h1>
           <p class="text-[11px] sm:text-xs font-bold text-sub mt-0.5">24 格專屬微縮建築・可動 Q 版天賦造型・14 張生活陷害與飲控卡・最後 2 回雙寶箱</p>
         </div>
@@ -263,6 +263,7 @@
           <div id="hud-turn-dots" class="flex items-center gap-0.5 sm:gap-1"></div>
         </div>
         <span id="hud-timer" class="hidden px-2 py-0.5 rounded-lg bg-sky-500 text-white text-[11px] font-black shrink-0">⏱️25s</span>
+        <button id="btn-reopen-gameover" onclick="reopenGameOverModal()" class="hidden btn-game px-2 py-0.5 rounded-lg bg-amber-500 text-white text-[11px] font-black shrink-0 shadow">🏆 結算報告</button>
         <div class="hidden md:block h-4 w-px bg-slate-300 dark:bg-slate-600 shrink-0"></div>
         <div id="hud-ticker" class="hidden md:block text-xs font-bold text-sub truncate flex-1">準備開始對決…</div>
       </div>
@@ -342,7 +343,10 @@
             <button onclick="devApplyWeakness()" class="btn-game py-1 rounded bg-pink-600 font-bold">🤮 測虛弱狀態</button>
             <button onclick="devRespawnChest()" class="btn-game py-1 rounded bg-amber-600 font-bold">🎁 生雙黃金箱</button>
           </div>
-          <button onclick="devClearStatuses()" class="btn-game w-full py-1 rounded glass-card text-emerald-600 dark:text-emerald-400 font-black">🧹 清除所有異常與狀態</button>
+          <div class="grid grid-cols-2 gap-1">
+            <button onclick="devClearStatuses()" class="btn-game py-1 rounded glass-card text-emerald-600 dark:text-emerald-400 font-black">🧹 清異常</button>
+            <button onclick="devTestGameOver()" class="btn-game py-1 rounded bg-amber-500 text-white font-black">🏆 測結算曲線</button>
+          </div>
         </div>
         <div class="glass-card p-2.5 rounded-2xl">
           <div class="font-black text-sub mb-1.5">🗺️ 傳送並觸發 24 格地塊</div>
@@ -492,7 +496,7 @@
     <div class="glass-panel rounded-2xl sm:rounded-3xl w-full max-w-3xl max-h-[90dvh] flex flex-col overflow-hidden">
       <div class="flex items-center justify-between p-3.5 sm:p-4 border-b bd-main">
         <div>
-          <h2 class="text-base sm:text-xl font-black text-main">📖 玩法與規則詳細教學（v3.0 生活主題版）</h2>
+          <h2 class="text-base sm:text-xl font-black text-main">📖 玩法與規則詳細教學（v4.0 全平衡版）</h2>
           <p class="text-[11px] sm:text-xs font-bold text-mute">遊戲中隨時可查看，關閉後無縫繼續對局</p>
         </div>
         <button onclick="closeTutorialModal()" class="btn-game w-8 h-8 rounded-full bg-sub text-main font-black shrink-0">✕</button>
@@ -511,20 +515,45 @@
     </div>
   </div>
 
-  <!-- ==================== GAME OVER REPORT MODAL (WITH REMATCH) ==================== -->
-  <div id="gameover-modal" class="hidden fixed inset-0 z-[75] flex items-start sm:items-center justify-center p-2.5 sm:p-4 bg-slate-900/70 backdrop-blur-md overflow-y-auto">
-    <div class="glass-panel rounded-2xl sm:rounded-3xl w-full max-w-2xl p-4 sm:p-6 my-auto max-h-[94dvh] overflow-y-auto">
-      <div class="text-center mb-3">
-        <div class="text-4xl sm:text-5xl mb-1">🏆</div>
-        <span class="px-3 py-1 rounded-full bg-amber-500 text-white text-xs font-black">本局體檢結算報告</span>
-        <h2 id="go-winner" class="text-xl sm:text-3xl font-black text-main mt-1.5">冠軍出爐！</h2>
-        <p id="go-reason" class="text-xs sm:text-sm font-bold text-sub mt-1">結算原因</p>
+  <!-- ==================== GAME OVER REPORT MODAL (WITH OBESITY TREND CHART & REMATCH) ==================== -->
+  <div id="gameover-modal" class="hidden fixed inset-0 z-[80] flex items-start sm:items-center justify-center p-2 sm:p-4 bg-slate-900/72 backdrop-blur-md overflow-y-auto">
+    <div class="glass-panel rounded-2xl sm:rounded-3xl w-full max-w-3xl p-4 sm:p-6 my-auto max-h-[94dvh] overflow-y-auto">
+      <div class="flex items-start justify-between gap-2 mb-3">
+        <div class="w-8 shrink-0"></div>
+        <div class="text-center flex-1">
+          <div class="text-4xl sm:text-5xl mb-1">🏆</div>
+          <span class="px-3 py-1 rounded-full bg-amber-500 text-white text-xs font-black">本局體檢結算報告</span>
+          <h2 id="go-winner" class="text-xl sm:text-3xl font-black text-main mt-1.5">冠軍出爐！</h2>
+          <p id="go-reason" class="text-xs sm:text-sm font-bold text-sub mt-0.5">結算原因</p>
+        </div>
+        <button onclick="hideGameOverModalToPeek()" title="暫時收起看 3D 棋盤" class="btn-game w-8 h-8 rounded-full bg-sub text-main font-black shrink-0">✕</button>
       </div>
+
+      <!-- 3 Special Awards -->
       <div id="go-awards" class="grid grid-cols-1 sm:grid-cols-3 gap-2 mb-3"></div>
-      <div id="go-standings" class="space-y-2 mb-4 max-h-56 overflow-y-auto pr-1"></div>
-      <div class="glass-card rounded-2xl p-3 text-xs font-bold text-sub mb-4 leading-relaxed">
-        💡 <b class="text-main">反思總結：</b>光靠瘦瘦針卻不累積健康度，停藥後容易面臨食慾反彈與代謝疲勞；純健康路線前期較慢，但累積複利後穩定且零副作用。理解代價後的「雙軌策略」或「理性取捨」，才是現代醫學最重視的減重觀念！
+
+      <!-- 📈 Player Obesity Fluctuation Trend Chart -->
+      <div class="glass-card rounded-2xl p-3 sm:p-3.5 mb-3">
+        <div class="flex flex-wrap items-center justify-between gap-1.5 mb-2">
+          <div class="text-xs sm:text-sm font-black text-main">📈 全場玩家肥胖值波動曲線圖（80% ➜ 10% 達標線）</div>
+          <span class="chip chip-good text-[10px]">支援懸停／點擊查看各回合變化</span>
+        </div>
+        <div class="w-full rounded-xl overflow-hidden border bd-main">
+          <canvas id="go-obesity-chart" class="block w-full cursor-crosshair"></canvas>
+        </div>
+        <div id="go-chart-readout" class="mt-2 px-2.5 py-1.5 rounded-xl bg-sub text-[11px] font-bold text-sub leading-relaxed">
+          💡 滑鼠移到曲線或點擊任一回合，可查看該回合各玩家肥胖值對照（點擊下方圖例可開關單條曲線）
+        </div>
+        <div id="go-chart-legend" class="flex flex-wrap gap-1.5 mt-2"></div>
       </div>
+
+      <!-- Detailed Standings & Health vs Drug Bar -->
+      <div id="go-standings" class="space-y-2 mb-3.5 max-h-52 overflow-y-auto pr-1"></div>
+
+      <div class="glass-card rounded-2xl p-3 text-xs font-bold text-sub mb-3.5 leading-relaxed">
+        💡 <b class="text-main">反思總結：</b>觀察上方的肥胖值曲線即可發現——單靠針劑常呈現「急降後又反彈回升」的大幅鋸齒波動；累積健康度則是前期平緩、中後期靠基礎代謝與複利穩定往下滑。理解代價後的「雙軌策略」或「理性取捨」，才是現代醫學最重視的減重觀念！
+      </div>
+
       <div id="go-wait-rematch" class="hidden text-center text-xs font-black text-emerald-600 dark:text-emerald-400 mb-3">
         ⏳ 等待房主按下「原班人馬再來一局」…
       </div>
@@ -532,8 +561,11 @@
         <button id="btn-go-rematch" onclick="NetworkAdapter.requestRematch()" class="btn-game flex-1 py-3 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 text-white text-sm sm:text-base font-black shadow-lg">
           🔄 原班人馬再來一局
         </button>
-        <button onclick="location.reload()" class="btn-game sm:w-36 py-3 rounded-2xl glass-card text-main text-xs sm:text-sm font-black">
-          🏠 回到主大廳
+        <button onclick="hideGameOverModalToPeek()" class="btn-game sm:w-36 py-3 rounded-2xl glass-card text-sky-600 dark:text-sky-400 text-xs sm:text-sm font-black">
+          👀 看最終棋盤
+        </button>
+        <button onclick="location.reload()" class="btn-game sm:w-32 py-3 rounded-2xl glass-card text-main text-xs sm:text-sm font-black">
+          🏠 回主大廳
         </button>
       </div>
     </div>
@@ -550,6 +582,7 @@
   <script src="./js/board3d.js"></script>
   <script src="./js/aiEngine.js"></script>
   <script src="./js/gameCore.js"></script>
+  <script src="./js/obesityChart.js"></script>
   <script src="./js/uiController.js"></script>
   <script src="./js/devTools.js"></script>
   <script src="./js/main.js"></script>

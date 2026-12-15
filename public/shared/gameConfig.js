@@ -1,5 +1,5 @@
 /* =====================================================================================
-   [MODULE 1] SharedGameConfig (v3.0 精品微縮建模 × 純瘦身主題生活博弈版)
+   [MODULE 1] SharedGameConfig (v4.0 全數值平衡調校 × 結算波動曲線圖版)
    - 已全面移除戰鬥／PK 環節，保留並擴充 14 張緊扣「飲控・美食誘惑・瘦瘦針」主題的互動道具卡
    ===================================================================================== */
 const SharedGameConfig = {
@@ -7,6 +7,7 @@ const SharedGameConfig = {
   WIN_OBESITY: 10,
   COMBO_BONUS_2: -2,
   COMBO_BONUS_MAX: -3,
+  COACH_COMBO_MAX: -4,
   LV5_HEALTH_MULTIPLIER: 1.25,
   REBOUND_NATURAL_GAIN: 2,
 
@@ -29,15 +30,15 @@ const SharedGameConfig = {
       id: 'coach',
       icon: '🏋️',
       name: '健身教練',
-      short: '運動額外 -1%',
-      desc: '運動格所有減重選項額外多減 1% 肥胖（專屬 3D 運動帽＋啞鈴造型）。'
+      short: '運動-2%/連擊上限-4%',
+      desc: '運動格所有減重額外 -2% 肥胖，且燃脂連擊最高可達 -4%（專屬 3D 運動帽＋啞鈴造型）。'
     },
     {
       id: 'zen',
       icon: '🧘',
       name: '自律達人',
-      short: '美食門檻 -1',
-      desc: '美食格克制門檻永久 -1，並免疫宵夜吃播誘惑（專屬 3D 嫩芽綠葉造型）。'
+      short: '克制美食-2%/門檻-1',
+      desc: '美食格克制門檻永久 -1、免疫宵夜吃播，且每次成功克制美食額外 -2% 肥胖（專屬 3D 嫩芽造型）。'
     },
     {
       id: 'vip',
@@ -86,13 +87,13 @@ const SharedGameConfig = {
   BOARD_TILES: [
     { id: 0,  type: 'start',  name: '年度健檢中心',   icon: '🏥', color: 0x10b981, desc: '經過或停留：抽 1 張道具卡（金幣模式 +6 幣）；若健康度 ≥ 3 額外 -3% 肥胖。' },
     { id: 1,  type: 'daily',  variant: 'store', name: '超商補給站',     icon: '🏪', color: 0x6366f1, desc: '平靜日常，免費獲得 1 張互動道具卡（金幣模式 +3 幣）。' },
-    { id: 2,  type: 'sport',  variant: 'jog',   name: '河濱慢跑道',     icon: '🏃', color: 0x0284c7, desc: '間歇衝刺 (-7%)、免費慢跑 (-4%) 或伸展收操解除減速。' },
+    { id: 2,  type: 'sport',  variant: 'jog',   name: '河濱慢跑道',     icon: '🏃', color: 0x0284c7, desc: '間歇衝刺 (-6%)、免費慢跑 (-4%) 或伸展收操解除減速。' },
     { id: 3,  type: 'food',   variant: 'boba',  name: '手搖飲一條街',   icon: '🧋', color: 0xf43f5e, desc: '高糖誘惑！可克制忍住保護連擊，或爆喝全糖換取道具卡。', gain: 6, cards: 1 },
     { id: 4,  type: 'veggie', variant: 'bento', name: '原型健康餐盒',   icon: '🥗', color: 0x16a34a, desc: '高纖燃脂餐 (-6%, +1❤️) 或免費機能調理餐 (-3%, +1❤️, 清異常)。' },
     { id: 5,  type: 'clinic', variant: 'c1',    name: '減重門診 A',     icon: '💉', color: 0x9333ea, desc: '免費衛教諮詢 (+1❤️) 或施打三級瘦瘦針（藥效中鎖定防過量）。' },
     { id: 6,  type: 'fate',   variant: 'q1',    name: '生活突發事件',   icon: '❓', color: 0xf59e0b, desc: '隨機觸發 18 種貼近生活的減重與健康抉擇事件！' },
     { id: 7,  type: 'daily',  variant: 'park',  name: '公園散步',       icon: '🌳', color: 0x6366f1, desc: '微風徐徐，獲得 1 張互動道具卡（金幣模式 +3 幣）。' },
-    { id: 8,  type: 'sport',  variant: 'gym',   name: '重訓健身房',     icon: '🏋️', color: 0x0284c7, desc: '專屬「核心增肌訓練」可一次獲得 +2❤️ 健康度，或大重量燃脂！' },
+    { id: 8,  type: 'sport',  variant: 'gym',   name: '重訓健身房',     icon: '🏋️', color: 0x0284c7, desc: '專屬「核心增肌專班」可一次 +2❤️ 健康度（下回 -1 步），或大重量燃脂！' },
     { id: 9,  type: 'food',   variant: 'fry',   name: '夜市鹽酥雞攤',   icon: '🍗', color: 0xf43f5e, desc: '香氣撲鼻！反彈期克制門檻 +1 且破功額外 +4% 肥胖！', gain: 7, cards: 1 },
     { id: 10, type: 'veggie', variant: 'salad', name: '生菜沙拉吧',     icon: '🥬', color: 0x16a34a, desc: '高纖燃脂 (-5%, +1❤️) 或腸胃舒緩沙拉（徹底清除虛弱/模糊/反彈）。' },
     { id: 11, type: 'clinic', variant: 'c2',    name: '醫美體雕診所 B', icon: '💉', color: 0x9333ea, desc: '選擇免費諮詢或施打溫和／長效／猛健樂針劑。' },
@@ -117,17 +118,17 @@ const SharedGameConfig = {
     { id: 'spam',       name: '宵夜群組放毒',   icon: '🍕', type: '群體誘惑 (3D選角)', tone: 'bad',    chip: '目標及前後2格 +4%',   desc: '半夜在群組狂發鹹酥雞與披薩照，目標與其前後 2 格內其他玩家皆嘴饞 +4% 肥胖！', tip: '看到好幾人擠在同一區時放毒，效果直接翻倍！', needTarget: true },
     { id: 'dessert',    name: '塞一塊提拉米蘇', icon: '🍰', type: '甜點陷阱 (3D選角)', tone: 'bad',    chip: '目標 +4% & 下回-1步', desc: '笑著說「吃一口不會胖啦！」硬塞高糖甜點給指定玩家，對方 +4% 肥胖且吃飽犯睏下回步數 -1！', tip: '同時增加肥胖又讓對方減速，完美打亂踩點計劃！', needTarget: true },
     { id: 'bingewatch', name: '推坑熬夜追劇',   icon: '🛋️', type: '作息陷阱 (3D選角)', tone: 'warn',   chip: '目標 +3% & 下回-2步', desc: '安利神劇讓指定玩家熬夜當沙發馬鈴薯！對方水腫 +3% 肥胖、中斷連擊，且隔天沒精神下回步數 -2！', tip: '阻止領先者搶黃金寶箱或衝進診所的作息陷害神卡！', needTarget: true },
-    { id: 'remedy',     name: '網紅業配偏方',   icon: '🧪', type: '盲盒惡作劇 (3D選角)', tone: 'warn', chip: '67% 虛弱 / 33% -4%',  desc: '推坑指定玩家試吃來路不明的瘦身果凍：擲出 1～4 點拉肚子虛弱 1 回合（禁卡＋限步1）；5～6 點意外 -4%！', tip: '有 67% 機率讓對方腸胃不適節奏大亂！', needTarget: true },
+    { id: 'remedy',     name: '網紅業配偏方',   icon: '🧪', type: '盲盒惡作劇 (3D選角)', tone: 'warn', chip: '67% 虛弱 / 33% 無效',  desc: '推坑指定玩家試吃來路不明的瘦身果凍：擲出 1～4 點拉肚子虛弱 1 回合（禁卡＋限步1）；5～6 點純屬吃心酸無效（0%）！', tip: '絕不倒幫對手瘦身，有 67% 高機率打亂領先者節奏！', needTarget: true },
     { id: 'swapbento',  name: '偷換炸雞便當',   icon: '🍱', type: '換餐惡作劇 (3D選角)', tone: 'bad',  chip: '換走 1 卡 (無卡+3%)', desc: '偷偷把對手的健康餐盒換成炸雞腿便當——順手拿走對方 1 張道具卡；若對方手上沒卡，則改為嘴饞 +3% 肥胖！', tip: '看到有人握滿手牌時果斷出手拆牌！', needTarget: true },
 
     // --- 8 張生活防禦、結盟、控步與健康道具 ---
-    { id: 'regift',     name: '禮貌婉拒轉送',   icon: '🙅', type: '防禦反制 (自身生效)', tone: 'purple', chip: '把下次美食陷害轉送回去', desc: '開啟禮貌飲控護罩！下次遭到對手「珍奶／放毒／甜點／追劇／偏方」陷害時，微笑說「我飲控中，送你！」直接轉送回對方身上！', tip: '跑在第一名時先掛著這張，讓想請客的人自己喝回去！', needTarget: false },
+    { id: 'regift',     name: '禮貌婉拒轉送',   icon: '🙅', type: '防禦反制 (自身生效)', tone: 'purple', chip: '把下次美食陷害轉送回去', desc: '開啟禮貌飲控護罩！下次遭到對手「珍奶／放毒／甜點／追劇／偏方／偷換便當」任何陷害時，直接微笑轉送回對方身上！', tip: '跑在第一名時先掛著這張，讓想請客的人自己喝回去！', needTarget: false },
     { id: 'spin',       name: '揪團上飛輪課',   icon: '🚴', type: '運動結盟 (3D選角)',   tone: 'good',   chip: '雙方 -4% & +1❤️',     desc: '約場上一名玩家一起去踩飛輪流汗，雙方同時 -4% 肥胖且各 +1 健康度！', tip: '落後玩家互相拉抬，快速衝高健康複利！', needTarget: true },
     { id: 'checkup',    name: '定期回診檢查',   icon: '🩺', type: '醫療防禦 (自身生效)', tone: 'info',   chip: '清異常 + 副作用盾',   desc: '立即清除自身所有負面狀態，並獲得「免疫下一次針劑副作用」護盾。', tip: '打猛健樂之前先開這張，直接無傷享受藥效！', needTarget: false },
     { id: 'coffee',     name: '無糖黑咖啡',     icon: '☕', type: '精準控步 (自身生效)', tone: 'info',   chip: '自選步數 +2 或 -2',   desc: '提神控步神器！可自由選擇本回合擲骰步數「+2 加速」或「-2 慢走」（最少移動 1 格）。', tip: '算好距離，精準搶奪黃金寶箱、進診所或完美閃避美食格！', needTarget: false },
     { id: 'will',       name: '防彈意志力',     icon: '🛡️', type: '飲食防禦 (自身生效)', tone: 'good',   chip: '下回美食免檢且 -2%',  desc: '獲得美食護盾：下次踩到美食格免擲骰直接克制，並反過來 -2% 肥胖。', tip: '前方剛好有燒肉店或夜市時必備！', needTarget: false },
     { id: 'mealrep',    name: '代餐救急包',     icon: '🥤', type: '速效飲控 (自身生效)', tone: 'good',   chip: '立即 -5% 肥胖',       desc: '立即減少 5% 肥胖值（不增加健康度），衝刺終點線神卡。', tip: '肥胖值在 15% 左右時直接用來收尾達標！', needTarget: false },
-    { id: 'water2k',    name: '喝足 2000cc 水', icon: '💧', type: '養生習慣 (自身生效)', tone: 'good',   chip: '-2% 肥胖 & +1❤️',     desc: '大幅提升水分代謝，立即 -2% 肥胖並 +1 健康度！', tip: '無痛累積健康複利與燃脂連擊！', needTarget: false },
+    { id: 'water2k',    name: '喝足 2000cc 水', icon: '💧', type: '養生習慣 (自身生效)', tone: 'good',   chip: '-2% 肥胖 & +1❤️',     desc: '大幅提升水分代謝，立即 -2% 肥胖並 +1 健康度（不疊加燃脂連擊）！', tip: '穩定累積健康複利的萬用養生卡！', needTarget: false },
     { id: 'menu',       name: '營養師調整菜單', icon: '📋', type: '專業調理 (自身生效)', tone: 'purple', chip: '+1❤️ & 解除反彈虛弱', desc: '立即 +1 健康度，並解除停藥反彈期、虛弱與步數減緩狀態。', tip: '雙軌流核心卡，讓打完針的你絕不復胖！', needTarget: false }
   ]
 };

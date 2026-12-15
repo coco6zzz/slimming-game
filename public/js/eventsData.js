@@ -45,8 +45,9 @@ const FATE_EVENTS = [
         icon: '☕', label: '喝黑咖啡硬撐',
         effects: [{ text: '⚡ 下回步數 +2', tone: 'info' }, { text: '📈 +2% 肥胖', tone: 'warn' }],
         action: async (p) => {
-          p.stepMod += 2;
-          await showBroadcastBanner('☕', `【${p.name}】喝黑咖啡爆肝趕工！`, '下回步數 +2・熬夜水腫 +2% 肥胖', '#0ea5e9');
+          modifyStepMod(p, 2);
+          addCoins(p, 3, '加班費補助', true);
+          await showBroadcastBanner('☕', `【${p.name}】喝黑咖啡爆肝趕工！`, GameState.economyEnabled ? '下回步數 +2・熬夜水腫 +2%・加班費 +3 🪙' : '下回步數 +2・熬夜水腫 +2% 肥胖', '#0ea5e9');
           await applyObesityChange(p, 2, '熬夜水腫');
         }
       },
@@ -74,10 +75,11 @@ const FATE_EVENTS = [
       },
       {
         icon: '🍰', label: '吃回本狂掃甜點',
-        effects: [{ text: '📈 +6% 肥胖', tone: 'bad' }, { text: '🃏 +1 道具卡', tone: 'info' }],
+        effects: [{ text: '📈 +5% 肥胖', tone: 'bad' }, { text: '🃏 +2 道具卡', tone: 'info' }],
         action: async (p) => {
-          await showBroadcastBanner('🍰', `【${p.name}】喜酒吃到撐破肚皮！`, '+6% 肥胖・獲得 1 張道具卡', '#f43f5e');
-          giveRandomCard(p); await applyObesityChange(p, 6, '喜酒狂吃');
+          addCoins(p, 3, '抽中婚禮遊戲獎金', true);
+          await showBroadcastBanner('🍰', `【${p.name}】喜酒吃到撐破肚皮！`, GameState.economyEnabled ? '+5% 肥胖・+2 道具卡・婚禮抽獎 +3 🪙' : '+5% 肥胖・獲得 2 張道具卡', '#f43f5e');
+          giveRandomCard(p); giveRandomCard(p); await applyObesityChange(p, 5, '喜酒狂吃');
         }
       }
     ]
@@ -88,19 +90,20 @@ const FATE_EVENTS = [
     options: [
       {
         icon: '🔥', label: '全力爆汗操到鐵腿',
-        effects: [{ text: '📉 -8% 肥胖', tone: 'good' }, { text: '❤️ +1 健康度', tone: 'good' }, { text: '🦵 下回步數 -1', tone: 'warn' }],
+        effects: [{ text: '📉 -7% 肥胖', tone: 'good' }, { text: '❤️ +1 健康・🦵下回-1步', tone: 'warn' }],
         action: async (p) => {
-          p.stepMod -= 1;
-          await showBroadcastBanner('💪', `【${p.name}】完成魔鬼教練課！`, '-8% 肥胖・+1 健康・鐵腿下回步數 -1', '#10b981');
-          addHealth(p, 1, '魔鬼教練課'); await applyObesityChange(p, -8, '魔鬼教練課', 'health');
+          modifyStepMod(p, -1);
+          await showBroadcastBanner('💪', `【${p.name}】完成魔鬼教練課！`, '-7% 肥胖・+1 健康・鐵腿下回步數 -1', '#10b981');
+          addHealth(p, 1, '魔鬼教練課'); await applyObesityChange(p, -7, '魔鬼教練課', 'health');
         }
       },
       {
-        icon: '🧘', label: '改成溫和伸展拉筋',
-        effects: [{ text: '📉 -3% 肥胖', tone: 'good' }, { text: '❤️ +1 健康度', tone: 'good' }],
+        icon: '🧘', label: '改成溫和伸展修復',
+        effects: [{ text: '📉 -3% 肥胖・+1❤️', tone: 'good' }, { text: '🩺 解除反彈期與減速', tone: 'info' }],
         action: async (p) => {
-          await showBroadcastBanner('🧘', `【${p.name}】溫和伸展拉筋`, '-3% 肥胖・+1 健康度', '#10b981');
-          addHealth(p, 1, '伸展拉筋'); await applyObesityChange(p, -3, '伸展拉筋', 'health');
+          p.reboundTurns = 0; if (p.stepMod < 0) p.stepMod = 0;
+          await showBroadcastBanner('🧘', `【${p.name}】溫和伸展修復狀態！`, '-3% 肥胖・+1 健康・解除反彈與減速', '#10b981');
+          addHealth(p, 1, '伸展修復'); await applyObesityChange(p, -3, '伸展修復', 'health');
         }
       }
     ]
@@ -122,7 +125,7 @@ const FATE_EVENTS = [
         icon: '⚡', label: '極端三天只喝水斷食',
         effects: [{ text: '📉 -7% 肥胖', tone: 'good' }, { text: '💔 -1 健康・下回步數 -1', tone: 'bad' }],
         action: async (p) => {
-          p.health = Math.max(0, p.health - 1); p.stepMod -= 1;
+          p.health = Math.max(0, p.health - 1); modifyStepMod(p, -1);
           await showBroadcastBanner('⚡', `【${p.name}】採極端斷食法！`, '-7% 肥胖・但流失肌肉 -1 健康、下回 -1 步', '#f59e0b');
           await applyObesityChange(p, -7, '極端斷食');
         }
@@ -191,7 +194,7 @@ const FATE_EVENTS = [
     desc: '整天黏在床上，下回合步數減少！',
     effects: [{ text: '🐢 下回步數 -1', tone: 'warn' }],
     action: async (p) => {
-      p.stepMod -= 1;
+      modifyStepMod(p, -1);
       await showBroadcastBanner('🥶', `【${p.name}】天冷賴床不想出門！`, '下回合移動步數 -1', '#f59e0b');
       SoundFX.bad(); await sleep(800);
     }
@@ -210,7 +213,7 @@ const FATE_EVENTS = [
     desc: '不知不覺累積超多日常活動量！',
     effects: [{ text: '📉 -4% 肥胖', tone: 'good' }, { text: '⚡ 下回步數 +1', tone: 'info' }],
     action: async (p) => {
-      p.stepMod += 1;
+      modifyStepMod(p, 1);
       await showBroadcastBanner('👟', `【${p.name}】達成日行萬步！`, '-4% 肥胖・下回步數 +1', '#10b981');
       await applyObesityChange(p, -4, '日行萬步', 'health');
     }
@@ -281,7 +284,8 @@ const FATE_EVENTS = [
         icon: '🎁', label: '領取現場健康補給包',
         effects: [{ text: '🃏 獲得 2 張道具卡', tone: 'info' }],
         action: async (p) => {
-          await showBroadcastBanner('🎁', `【${p.name}】領走滿滿健康補給包！`, '獲得 2 張互動道具卡', '#0ea5e9');
+          addCoins(p, 3, '講座抽獎禮券', true);
+          await showBroadcastBanner('🎁', `【${p.name}】領走滿滿健康補給包！`, GameState.economyEnabled ? '獲得 2 張道具卡・禮券 +3 🪙' : '獲得 2 張互動道具卡', '#0ea5e9');
           giveRandomCard(p); giveRandomCard(p); SoundFX.good(); await sleep(700);
         }
       }
@@ -302,14 +306,17 @@ const FATE_EVENTS = [
     options: [
       {
         icon: '🤝', label: '找盟友雙人同行 (3D選角)',
-        effects: [{ text: '📉 雙方 -4% & 清異常', tone: 'good' }, { text: '❤️ 雙方 +1 健康', tone: 'good' }],
+        effects: [{ text: '📉 雙方 -4% & +1❤️', tone: 'good' }, { text: '🃏 雙方各抽1卡 & 清異常', tone: 'info' }],
         action: async (p) => {
-          const ally = await selectTargetIn3D(p, '🧖 雙人健康 SPA', '請在 3D 場上點選一名盟友同享排毒 SPA！');
+          const ally = p.isAI
+            ? AIEngine.pickBestTarget(p, 'ally')
+            : await selectTargetIn3D(p, '🧖 雙人健康 SPA', '請在 3D 場上點選一名盟友同享排毒 SPA！');
           if (ally) {
             [p, ally].forEach(x => { x.weakTurns = 0; x.blurredTurns = 0; x.reboundTurns = 0; });
-            await showBroadcastBanner('🧖', `【${p.name}】揪【${ally.name}】去做雙人 SPA！`, '雙方 -4% 肥胖・+1 健康・清除所有異常', '#10b981');
+            await showBroadcastBanner('🧖', `【${p.name}】揪【${ally.name}】去做雙人 SPA！`, '雙方 -4%・+1 健康・各抽 1 卡・清除異常', '#10b981');
             await spawnProjectileVFX(p, ally, 0x38bdf8);
             addHealth(p, 1, '雙人SPA'); addHealth(ally, 1, '雙人SPA');
+            giveRandomCard(p); giveRandomCard(ally);
             await applyObesityChange(p, -4, 'SPA排毒', 'health');
             await applyObesityChange(ally, -4, 'SPA排毒', 'health');
           }
@@ -317,10 +324,11 @@ const FATE_EVENTS = [
       },
       {
         icon: '✨', label: '自己獨享 VIP 排毒',
-        effects: [{ text: '📉 自己 -6% 肥胖', tone: 'good' }, { text: '🩺 清除所有負面狀態', tone: 'info' }],
+        effects: [{ text: '📉 自己 -6% & +1❤️', tone: 'good' }, { text: '🩺 清除所有負面狀態', tone: 'info' }],
         action: async (p) => {
           p.weakTurns = 0; p.blurredTurns = 0; p.reboundTurns = 0;
-          await showBroadcastBanner('✨', `【${p.name}】獨享 VIP 排毒 SPA！`, '-6% 肥胖・清除所有異常', '#10b981');
+          await showBroadcastBanner('✨', `【${p.name}】獨享 VIP 排毒 SPA！`, '-6% 肥胖・+1 健康・清除所有異常', '#10b981');
+          addHealth(p, 1, 'VIP排毒');
           await applyObesityChange(p, -6, 'VIP排毒', 'health');
         }
       }
@@ -362,7 +370,7 @@ const FATE_EVENTS = [
     desc: '羞恥心瞬間轉化為超強燃脂動力，直接點燃連擊狀態！',
     effects: [{ text: '📉 -4% 肥胖', tone: 'good' }, { text: '🔥 燃脂連擊 +1', tone: 'warn' }],
     action: async (p) => {
-      p.combo += 1;
+      p.combo = Math.max(p.combo || 0, 1);
       await showBroadcastBanner('📸', `【${p.name}】受刺激發憤圖強！`, '-4% 肥胖・直接點燃 🔥 燃脂連擊！', '#f59e0b');
       await applyObesityChange(p, -4, '發憤圖強', 'health');
     }
@@ -373,10 +381,10 @@ async function openMysteryBox(p, boxName) {
   const roll = Math.random();
   if (roll < 0.4) {
     await showBroadcastBanner('🎁', `【${p.name}】打開${boxName}：頂級高蛋白大獎！`, '-9% 肥胖・+1 健康度', '#10b981');
-    addHealth(p, 1, '盲盒大獎'); await applyObesityChange(p, -9, '盲盒大獎', 'health');
+    addCoins(p, 3, '盲盒獎金', true); addHealth(p, 1, '盲盒大獎'); await applyObesityChange(p, -9, '盲盒大獎', 'health');
   } else if (roll < 0.75) {
     await showBroadcastBanner('🎁', `【${p.name}】打開${boxName}：道具大禮包！`, '獲得 2 張道具卡・下回步數 +2', '#0ea5e9');
-    p.stepMod += 2; giveRandomCard(p); giveRandomCard(p); SoundFX.good(); await sleep(800);
+    addCoins(p, 2, '盲盒紅包', true); modifyStepMod(p, 2); giveRandomCard(p); giveRandomCard(p); SoundFX.good(); await sleep(800);
   } else {
     await showBroadcastBanner('💣', `【${p.name}】打開${boxName}：全糖珍珠炸彈！`, '+7% 肥胖', '#f43f5e');
     await applyObesityChange(p, 7, '盲盒奶茶炸彈');
@@ -395,13 +403,13 @@ const GLOBAL_EVENTS = [
     }
   },
   {
-    id: 'sportsday', icon: '🏅', title: '全場突發：全校運動會！', sub: '健康度前兩名額外 -7% 肥胖並獲得 1 張道具卡', color: '#10b981',
+    id: 'sportsday', icon: '🏅', title: '全場突發：全校運動會！', sub: '健康度前兩名額外 -4% 肥胖並獲得 1 張道具卡', color: '#10b981',
     run: async () => {
-      addBattleLog('🏅 【全場事件・全校運動會】健康度前兩名額外 -7% 肥胖並獲得 1 張道具卡', 'good');
+      addBattleLog('🏅 【全場事件・全校運動會】健康度前兩名額外 -4% 肥胖並獲得 1 張道具卡', 'good');
       const top2 = [...GameState.players].sort((a, b) => b.health - a.health).slice(0, 2);
       for (const pl of top2) {
         giveRandomCard(pl);
-        await applyObesityChange(pl, -7, '全校運動會', 'health', true);
+        await applyObesityChange(pl, -4, '全校運動會', 'health', true);
       }
     }
   },
@@ -442,6 +450,7 @@ const GLOBAL_EVENTS = [
       const best = sorted[0], worst = sorted[sorted.length - 1];
       addBattleLog(`🌪️ 【全場事件・大風吹】最胖【${worst.name}】-6% 並抽卡；最瘦【${best.name}】放鬆 +4%`, 'warn');
       giveRandomCard(worst);
+      addCoins(worst, 4, '大風吹勵志補助', true);
       await applyObesityChange(worst, -6, '大風吹逆襲', 'health', true);
       if (best.id !== worst.id) await applyObesityChange(best, 4, '領先鬆懈', 'other', true);
     }
@@ -459,6 +468,11 @@ const GLOBAL_EVENTS = [
           if (NetworkAdapter.isHost()) NetworkAdapter.emitFX('hop', { playerId: pl.id, toTile: next, dur: 240, spin: false });
           await animateHop(pl.rig.root, pl.rig.root.position.clone(), toPos, 240, false);
           pl.tile = next;
+          if (next === 0) {
+            SoundFX.coin();
+            giveRandomCard(pl);
+            addCoins(pl, SharedGameConfig.ECONOMY.START_PASS_REWARD, '健走過起點發薪');
+          }
         }
         await applyObesityChange(pl, -3, '全民健走', 'health', true);
       }
@@ -491,10 +505,10 @@ const GLOBAL_EVENTS = [
       const worst = [...GameState.players].sort((a, b) => b.obesity - a.obesity)[0];
       addBattleLog(`⚡ 【全場事件・衝刺週】全員下回步數 +2！【${worst.name}】獲贈 2 張逆轉道具卡`, 'good');
       GameState.players.forEach(pl => {
-        pl.stepMod += 2;
+        modifyStepMod(pl, 2);
         spawn3DFloatSprite(pl, '⚡ 下回步數 +2!', '#facc15');
       });
-      giveRandomCard(worst); giveRandomCard(worst);
+      giveRandomCard(worst); giveRandomCard(worst); addCoins(worst, 3, '衝刺補給金', true);
       SoundFX.good(); updateHUD(); await sleep(1000);
     }
   }

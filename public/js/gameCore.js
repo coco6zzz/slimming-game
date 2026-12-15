@@ -52,6 +52,11 @@ function getMaxCards(p) {
   return p && p.talent === 'tycoon' ? 4 : 3;
 }
 
+function modifyStepMod(p, delta) {
+  if (!p) return;
+  p.stepMod = Math.max(-3, Math.min(4, (p.stepMod || 0) + delta));
+}
+
 function addCoins(p, delta, reason = '', silent = false) {
   if (!GameState.economyEnabled || !p) return;
   const before = p.coins || 0;
@@ -117,9 +122,13 @@ async function applyObesityChange(player, delta, reason = '', source = 'other', 
   let finalDelta = delta;
   let comboBonus = 0;
 
-  if (finalDelta < 0 && !isPassive && !noCombo) {
+  // v4.0: Drug injections (source==='drug') do NOT build fat-burn combo or multiply with Lv5 health!
+  if (finalDelta < 0 && !isPassive && !noCombo && source !== 'drug') {
     player.combo = (player.combo || 0) + 1;
-    if (player.combo >= 3) comboBonus = SharedGameConfig.COMBO_BONUS_MAX;
+    const maxComboBonus = player.talent === 'coach'
+      ? SharedGameConfig.COACH_COMBO_MAX
+      : SharedGameConfig.COMBO_BONUS_MAX;
+    if (player.combo >= 3) comboBonus = maxComboBonus;
     else if (player.combo === 2) comboBonus = SharedGameConfig.COMBO_BONUS_2;
     if (player.health >= 5) finalDelta = Math.round(finalDelta * SharedGameConfig.LV5_HEALTH_MULTIPLIER);
     finalDelta += comboBonus;
@@ -337,10 +346,10 @@ async function useItemCard(p, idx, fromRemote = false, presetTarget = null) {
       FXOverlay.flashScreen('rgba(168, 85, 247, 0.32)', 400);
       await showBroadcastBanner('🙅', `【${target.name}】微笑把提拉米蘇推回去！`, `【${p.name}】只好自己吃掉：+4% 肥胖・下回步數 -1！`, '#a855f7');
       await spawnProjectileVFX(target, p, 0xc084fc);
-      p.stepMod -= 1;
+      modifyStepMod(p, -1);
       await applyObesityChange(p, 4, '提拉米蘇被婉拒轉回');
     } else {
-      target.stepMod -= 1;
+      modifyStepMod(target, -1);
       await showBroadcastBanner('🍰', `【${p.name}】硬塞提拉米蘇給【${target.name}】！`, '「吃一口不會胖啦！」目標 +4% 肥胖且吃飽犯睏下回步數 -1！', '#f43f5e');
       await applyObesityChange(target, 4, '被硬塞提拉米蘇');
     }
@@ -352,10 +361,10 @@ async function useItemCard(p, idx, fromRemote = false, presetTarget = null) {
       FXOverlay.flashScreen('rgba(168, 85, 247, 0.32)', 400);
       await showBroadcastBanner('🙅', `【${target.name}】堅持早睡反推一部更長的神劇！`, `【${p.name}】自己熬夜追劇：水腫 +3%・下回步數 -2！`, '#a855f7');
       await spawnProjectileVFX(target, p, 0xc084fc);
-      p.stepMod -= 2;
+      modifyStepMod(p, -2);
       await applyObesityChange(p, 3, '反被推坑熬夜追劇');
     } else {
-      target.stepMod -= 2;
+      modifyStepMod(target, -2);
       await showBroadcastBanner('🛋️', `【${p.name}】推坑【${target.name}】熬夜追神劇！`, '沙發馬鈴薯發作：水腫 +3%・中斷連擊・下回步數 -2！', '#f59e0b');
       await applyObesityChange(target, 3, '熬夜追劇水腫');
     }
@@ -371,12 +380,13 @@ async function useItemCard(p, idx, fromRemote = false, presetTarget = null) {
       victim = p;
     }
     const lucky = await runInteractiveDiceCheck(victim, {
-      title: `【${victim.name}】試吃網紅業配偏方`, desc: '擲出 5～6 點 (33%) 意外 -4%；1～4 點 (67%) 拉肚子虛弱 1 回合！',
-      threshold: 5, successText: '意外有效！-4% 肥胖 (不疊連擊)', failText: '狂拉肚子！下回虛弱限步1＋禁卡'
+      title: `【${victim.name}】試吃網紅業配偏方`, desc: '擲出 5～6 點 (33%) 虛驚一場無事發生；1～4 點 (67%) 拉肚子虛弱 1 回合！',
+      threshold: 5, successText: '虛驚一場！純屬吃心酸 (0%)', failText: '狂拉肚子！下回虛弱限步1＋禁卡'
     });
     if (lucky) {
-      await showBroadcastBanner('🧪', `【${victim.name}】偏方竟意外有效！`, '-4% 肥胖（不疊連擊）', '#10b981');
-      await applyObesityChange(victim, -4, '網紅偏方奇效', 'other', { noCombo: true });
+      await showBroadcastBanner('🧪', `【${victim.name}】偏方毫無效果！`, '純屬智商稅虛驚一場（0% 變化）', '#0ea5e9');
+      addBattleLog(`🧪 【${victim.name}】試吃網紅偏方毫無反應，虛驚一場（0%）`, 'info');
+      SoundFX.good(); await sleep(650);
     } else {
       victim.weakTurns = Math.max(victim.weakTurns, 1);
       await showBroadcastBanner('🚽', `【${victim.name}】喝到偏方狂拉肚子！`, '下回合進入虛弱狀態（禁卡＋限步 1 格）！', '#f43f5e');
@@ -384,15 +394,24 @@ async function useItemCard(p, idx, fromRemote = false, presetTarget = null) {
     }
   } else if (card.id === 'swapbento') {
     await spawnProjectileVFX(p, target, 0xf97316);
-    if (target.cards.length > 0) {
-      const taken = target.cards.splice(Math.floor(Math.random() * target.cards.length), 1)[0];
-      if (p.cards.length < getMaxCards(p)) p.cards.push(taken);
+    let taker = p, victim = target;
+    if (target.regiftShield) {
+      target.regiftShield = false;
+      SoundFX.regift();
+      FXOverlay.flashScreen('rgba(168, 85, 247, 0.32)', 400);
+      await showBroadcastBanner('🙅', `【${target.name}】抓包並把炸雞便當塞回去！`, `反過來拿走【${p.name}】的道具（無牌則 +3%）！`, '#a855f7');
+      await spawnProjectileVFX(target, p, 0xc084fc);
+      taker = target; victim = p;
+    }
+    if (victim.cards.length > 0) {
+      const taken = victim.cards.splice(Math.floor(Math.random() * victim.cards.length), 1)[0];
+      if (taker.cards.length < getMaxCards(taker)) taker.cards.push(taken);
       SoundFX.coin();
-      await showBroadcastBanner('🍱', `【${p.name}】偷偷換掉【${target.name}】的健康便當！`, `順手拿走對方的「${taken.icon}${taken.name}」！`, '#f97316');
-      addBattleLog(`🍱 【${p.name}】偷換便當拿走了【${target.name}】的「${taken.icon}${taken.name}」！`, 'warn');
+      await showBroadcastBanner('🍱', `【${taker.name}】換便當順手拿走道具！`, `獲得【${victim.name}】的「${taken.icon}${taken.name}」！`, '#f97316');
+      addBattleLog(`🍱 【${taker.name}】換便當拿走了【${victim.name}】的「${taken.icon}${taken.name}」！`, 'warn');
     } else {
-      await showBroadcastBanner('🍱', `【${target.name}】沒手牌可換，只好把炸雞便當吃掉！`, '嘴饞 +3% 肥胖！', '#f43f5e');
-      await applyObesityChange(target, 3, '吃掉被偷換的炸雞便當');
+      await showBroadcastBanner('🍱', `【${victim.name}】沒手牌可換，只好把炸雞便當吃掉！`, '嘴饞 +3% 肥胖！', '#f43f5e');
+      await applyObesityChange(victim, 3, '吃掉炸雞便當');
     }
   } else if (card.id === 'regift') {
     p.regiftShield = true;
@@ -418,7 +437,7 @@ async function useItemCard(p, idx, fromRemote = false, presetTarget = null) {
           icon: '⚡', label: '加速快走 (+2 步)',
           effects: [{ text: '👟 本回合步數 +2', tone: 'good' }],
           action: async () => {
-            p.stepMod += 2;
+            modifyStepMod(p, 2);
             await showBroadcastBanner('☕', `【${p.name}】喝黑咖啡加速前進！`, '本回合擲骰步數額外 +2！', '#0ea5e9');
             SoundFX.good();
           }
@@ -427,7 +446,7 @@ async function useItemCard(p, idx, fromRemote = false, presetTarget = null) {
           icon: '🛑', label: '放慢腳步 (-2 步)',
           effects: [{ text: '👟 本回合步數 -2 (最少 1 格)', tone: 'info' }],
           action: async () => {
-            p.stepMod -= 2;
+            modifyStepMod(p, -2);
             await showBroadcastBanner('☕', `【${p.name}】喝黑咖啡放慢步調！`, '本回合擲骰步數 -2（最少移動 1 格）！', '#0ea5e9');
             SoundFX.good();
           }
@@ -443,7 +462,7 @@ async function useItemCard(p, idx, fromRemote = false, presetTarget = null) {
     await applyObesityChange(p, -5, '代餐救急包');
   } else if (card.id === 'water2k') {
     await showBroadcastBanner('💧', `【${p.name}】喝足 2000cc 白開水！`, '-2% 肥胖・+1 健康度！', '#10b981');
-    addHealth(p, 1, '充足飲水'); await applyObesityChange(p, -2, '充足飲水', 'health');
+    addHealth(p, 1, '充足飲水'); await applyObesityChange(p, -2, '充足飲水', 'health', { noCombo: true });
   } else if (card.id === 'menu') {
     p.reboundTurns = 0; p.weakTurns = 0; if (p.stepMod < 0) p.stepMod = 0;
     await showBroadcastBanner('📋', `【${p.name}】營養師調整菜單！`, '+1 健康度・解除反彈、虛弱與減速！', '#a855f7');
@@ -655,23 +674,23 @@ function animateHop(obj, from, to, dur = 390, spin = false) {
 
 /* ==================== TILE OPTIONS (TALENT + ECONOMY INTEGRATED) ==================== */
 function getSportOptions(p, tile) {
-  const coachExtra = p.talent === 'coach' ? 1 : 0;
+  const coachExtra = p.talent === 'coach' ? 2 : 0;
   const paidCost = GameState.economyEnabled ? SharedGameConfig.ECONOMY.SPORT_PAID_COST : 0;
   const costChip = paidCost > 0 ? [{ text: `🪙 花費 ${paidCost} 幣`, tone: 'warn' }] : [];
   const freeChip = GameState.economyEnabled ? [{ text: '🪙 免費 (0 幣)', tone: 'info' }] : [];
-  const coachNote = coachExtra ? ' (教練-1%)' : '';
+  const coachNote = coachExtra ? ' (教練-2%)' : '';
 
   if (tile.variant === 'gym') {
     return [
       {
         icon: '🔥', label: '大重量深蹲硬舉', disabled: !canAfford(p, paidCost),
         effects: [...costChip, { text: `📉 -${7 + coachExtra}% 肥胖${coachNote}`, tone: 'good' }, { text: '❤️ +1 健康・🦵下回-1步', tone: 'warn' }],
-        action: async () => { if (paidCost) addCoins(p, -paidCost, tile.name, true); p.stepMod -= 1; await showBroadcastBanner('🏋️', `【${p.name}】完成大重量訓練！`, `-${7 + coachExtra}% 肥胖・+1 健康・下回 -1 步`, '#10b981'); addHealth(p, 1, tile.name); await applyObesityChange(p, -(7 + coachExtra), tile.name, 'health'); }
+        action: async () => { if (paidCost) addCoins(p, -paidCost, tile.name, true); modifyStepMod(p, -1); await showBroadcastBanner('🏋️', `【${p.name}】完成大重量訓練！`, `-${7 + coachExtra}% 肥胖・+1 健康・下回 -1 步`, '#10b981'); addHealth(p, 1, tile.name); await applyObesityChange(p, -(7 + coachExtra), tile.name, 'health'); }
       },
       {
         icon: '💪', label: '核心增肌專班 (專屬)', disabled: !canAfford(p, paidCost),
-        effects: [...costChip, { text: `📉 -${3 + coachExtra}% 肥胖${coachNote}`, tone: 'good' }, { text: '❤️❤️ +2 健康度！', tone: 'good' }],
-        action: async () => { if (paidCost) addCoins(p, -paidCost, '核心增肌', true); await showBroadcastBanner('💪', `【${p.name}】專攻核心增肌！`, `-${3 + coachExtra}% 肥胖・一口氣 +2 健康度！`, '#10b981'); addHealth(p, 2, '核心增肌'); await applyObesityChange(p, -(3 + coachExtra), '核心增肌', 'health'); }
+        effects: [...costChip, { text: `📉 -${2 + coachExtra}% 肥胖${coachNote}`, tone: 'good' }, { text: '❤️❤️ +2 健康・🦵下回-1步', tone: 'warn' }],
+        action: async () => { if (paidCost) addCoins(p, -paidCost, '核心增肌', true); modifyStepMod(p, -1); await showBroadcastBanner('💪', `【${p.name}】專攻核心增肌！`, `-${2 + coachExtra}% 肥胖・+2 健康・鐵腿下回 -1 步`, '#10b981'); addHealth(p, 2, '核心增肌'); await applyObesityChange(p, -(2 + coachExtra), '核心增肌', 'health'); }
       },
       {
         icon: '🧘', label: '徒手伸展修復',
@@ -685,12 +704,12 @@ function getSportOptions(p, tile) {
       {
         icon: '🔥', label: '魔鬼衝刺飛輪', disabled: !canAfford(p, paidCost),
         effects: [...costChip, { text: `📉 -${7 + coachExtra}% 肥胖${coachNote}`, tone: 'good' }, { text: '❤️ +1 健康・🦵下回-1步', tone: 'warn' }],
-        action: async () => { if (paidCost) addCoins(p, -paidCost, tile.name, true); p.stepMod -= 1; await showBroadcastBanner('🚴', `【${p.name}】爆汗魔鬼飛輪！`, `-${7 + coachExtra}% 肥胖・+1 健康・下回 -1 步`, '#10b981'); addHealth(p, 1, tile.name); await applyObesityChange(p, -(7 + coachExtra), tile.name, 'health'); }
+        action: async () => { if (paidCost) addCoins(p, -paidCost, tile.name, true); modifyStepMod(p, -1); await showBroadcastBanner('🚴', `【${p.name}】爆汗魔鬼飛輪！`, `-${7 + coachExtra}% 肥胖・+1 健康・下回 -1 步`, '#10b981'); addHealth(p, 1, tile.name); await applyObesityChange(p, -(7 + coachExtra), tile.name, 'health'); }
       },
       {
         icon: '🎵', label: '動感節奏有氧 (專屬)',
         effects: [...freeChip, { text: `📉 -${4 + coachExtra}% 肥胖${coachNote}`, tone: 'good' }, { text: '❤️ +1 健康・⚡下回+1步', tone: 'info' }],
-        action: async () => { p.stepMod += 1; await showBroadcastBanner('🎵', `【${p.name}】節奏有氧超暢快！`, `-${4 + coachExtra}% 肥胖・+1 健康・下回步數 +1`, '#0ea5e9'); addHealth(p, 1, '節奏有氧'); await applyObesityChange(p, -(4 + coachExtra), '節奏有氧', 'health'); }
+        action: async () => { modifyStepMod(p, 1); await showBroadcastBanner('🎵', `【${p.name}】節奏有氧超暢快！`, `-${4 + coachExtra}% 肥胖・+1 健康・下回步數 +1`, '#0ea5e9'); addHealth(p, 1, '節奏有氧'); await applyObesityChange(p, -(4 + coachExtra), '節奏有氧', 'health'); }
       },
       {
         icon: '🧘', label: '低強度舒緩踩踏',
@@ -704,7 +723,7 @@ function getSportOptions(p, tile) {
       {
         icon: '🔥', label: 'HIIT 燃脂循環', disabled: !canAfford(p, paidCost),
         effects: [...costChip, { text: `📉 -${7 + coachExtra}% 肥胖${coachNote}`, tone: 'good' }, { text: '❤️ +1 健康・🦵下回-1步', tone: 'warn' }],
-        action: async () => { if (paidCost) addCoins(p, -paidCost, tile.name, true); p.stepMod -= 1; await showBroadcastBanner('🔥', `【${p.name}】完成 HIIT 循環！`, `-${7 + coachExtra}% 肥胖・+1 健康・下回 -1 步`, '#10b981'); addHealth(p, 1, tile.name); await applyObesityChange(p, -(7 + coachExtra), tile.name, 'health'); }
+        action: async () => { if (paidCost) addCoins(p, -paidCost, tile.name, true); modifyStepMod(p, -1); await showBroadcastBanner('🔥', `【${p.name}】完成 HIIT 循環！`, `-${7 + coachExtra}% 肥胖・+1 健康・下回 -1 步`, '#10b981'); addHealth(p, 1, tile.name); await applyObesityChange(p, -(7 + coachExtra), tile.name, 'health'); }
       },
       {
         icon: '🏊', label: '全身自由式游泳 (專屬)',
@@ -721,8 +740,8 @@ function getSportOptions(p, tile) {
   return [
     {
       icon: '🔥', label: '間歇衝刺跑',
-      effects: [...freeChip, { text: `📉 -${7 + coachExtra}% 肥胖${coachNote}`, tone: 'good' }, { text: '❤️ +1 健康・🦵下回-1步', tone: 'warn' }],
-      action: async () => { p.stepMod -= 1; await showBroadcastBanner('🔥', `【${p.name}】河濱間歇衝刺！`, `-${7 + coachExtra}% 肥胖・+1 健康・下回 -1 步`, '#10b981'); addHealth(p, 1, tile.name); await applyObesityChange(p, -(7 + coachExtra), tile.name, 'health'); }
+      effects: [...freeChip, { text: `📉 -${6 + coachExtra}% 肥胖${coachNote}`, tone: 'good' }, { text: '❤️ +1 健康・🦵下回-1步', tone: 'warn' }],
+      action: async () => { modifyStepMod(p, -1); await showBroadcastBanner('🔥', `【${p.name}】河濱間歇衝刺！`, `-${6 + coachExtra}% 肥胖・+1 健康・下回 -1 步`, '#10b981'); addHealth(p, 1, tile.name); await applyObesityChange(p, -(6 + coachExtra), tile.name, 'health'); }
     },
     {
       icon: '🏃', label: '免費慢跑 30 分鐘',
@@ -832,42 +851,48 @@ async function resolveLandedTile(p, tile) {
   } else if (tile.type === 'veggie') {
     await presentEventModal({ icon: tile.icon, badge: '健康飲食格', title: tile.name, desc: tile.desc, options: getVeggieOptions(p, tile) }, p);
   } else if (tile.type === 'food') {
-    const reboundAdd = p.reboundTurns > 0 ? 4 : 0;
+    const isRebounding = p.dotTurns === 0 && p.reboundTurns > 0;
+    const reboundAdd = isRebounding ? 4 : 0;
     const totalGain = tile.gain + reboundAdd;
     const bingeCost = GameState.economyEnabled ? SharedGameConfig.ECONOMY.FOOD_BINGE_COST : 0;
+    const canBinge = canAfford(p, bingeCost);
     if (p.foodShield) {
       p.foodShield = false;
       await showBroadcastBanner('🛡️', `【${p.name}】防彈意志力生效！`, `直接免疫「${tile.name}」並反過來 -2% 肥胖！`, '#10b981');
       await applyObesityChange(p, -2, '意志力克制美食', 'health', { noCombo: true });
     } else {
-      const zenBonus = p.talent === 'zen' ? 1 : 0;
-      const threshold = Math.min(6, Math.max(1, 4 - p.health - zenBonus + (p.reboundTurns > 0 ? 1 : 0)));
+      const isZen = p.talent === 'zen';
+      const zenBonus = isZen ? 1 : 0;
+      const threshold = Math.min(6, Math.max(1, 4 - p.health - zenBonus + (isRebounding ? 1 : 0)));
       const autoPass = threshold <= 1;
+      const zenRewardTxt = isZen ? '🧘 自律達人再 -2% 肥胖' : '🔥 0% 變化且保護連擊不斷';
       await presentEventModal({
         icon: tile.icon, badge: '美食誘惑格', title: tile.name,
-        desc: reboundAdd ? `⚠️ 處於停藥反彈期！克制門檻 +1，破功或爆吃額外 +4% 肥胖！` : tile.desc,
+        desc: isRebounding ? `⚠️ 處於停藥反彈期！克制門檻 +1，破功或爆吃額外 +4% 肥胖！` : tile.desc,
         options: [
           {
             icon: '🛡️', label: autoPass ? '超強自律免疫誘惑 (必過)' : '克制忍住不吃',
             effects: autoPass
-              ? [{ text: '✅ 健康度/天賦達標免擲骰必過！', tone: 'good' }, { text: '🔥 0% 變化且保護連擊不斷', tone: 'info' }]
-              : [{ text: `🎲 擲骰 ≥ ${threshold} 成功 (0% 保連擊)`, tone: 'good' }, { text: `⚠️ 失敗破功 +${totalGain}%`, tone: 'bad' }],
+              ? [{ text: '✅ 健康度/天賦達標免擲骰必過！', tone: 'good' }, { text: zenRewardTxt, tone: 'info' }]
+              : [{ text: `🎲 擲骰 ≥ ${threshold} 成功 (${isZen ? '自律-2%' : '0%保連擊'})`, tone: 'good' }, { text: `⚠️ 失敗破功 +${totalGain}%`, tone: 'bad' }],
             action: async () => {
               if (autoPass) {
-                await showBroadcastBanner('🛡️', `【${p.name}】超強自律無視美食誘惑！`, '免疫發胖（0%）並保護燃脂連擊不斷！', '#10b981');
+                await showBroadcastBanner('🛡️', `【${p.name}】超強自律無視美食誘惑！`, isZen ? '免疫發胖並觸發 🧘 自律達人 -2% 肥胖！' : '免疫發胖（0%）並保護燃脂連擊不斷！', '#10b981');
                 addBattleLog(`🛡️ 【${p.name}】直接免疫「${tile.name}」（免擲骰）！`, 'good');
-                SoundFX.good(); await sleep(650);
+                if (isZen) await applyObesityChange(p, -2, '自律克制美食', 'health', { noCombo: true });
+                else { SoundFX.good(); await sleep(650); }
                 return;
               }
               const ok = await runInteractiveDiceCheck(p, {
                 title: `克制「${tile.name}」誘惑`,
-                desc: `健康度 ${p.health}${zenBonus ? '＋自律達人' : ''}${reboundAdd ? '（反彈期+1）' : ''}，擲出 ${threshold}～6 點成功！`,
-                threshold, successText: '克制成功！免疫發胖 (0% 保連擊)', failText: `意志破功！+${totalGain}% 肥胖`
+                desc: `健康度 ${p.health}${isZen ? '＋自律達人' : ''}${isRebounding ? '（反彈期+1）' : ''}，擲出 ${threshold}～6 點成功！`,
+                threshold, successText: isZen ? '克制成功！自律達人 -2%' : '克制成功！免疫發胖 (0% 保連擊)', failText: `意志破功！+${totalGain}% 肥胖`
               });
               if (ok) {
-                await showBroadcastBanner('💪', `【${p.name}】成功抵擋美食誘惑！`, '免疫發胖（0%）並保護連擊不斷！', '#10b981');
-                addBattleLog(`💪 【${p.name}】克制住「${tile.name}」誘惑，免疫發胖！`, 'good');
-                SoundFX.good(); await sleep(650);
+                await showBroadcastBanner('💪', `【${p.name}】成功抵擋美食誘惑！`, isZen ? '克制成功並觸發 🧘 自律達人 -2% 肥胖！' : '免疫發胖（0%）並保護連擊不斷！', '#10b981');
+                addBattleLog(`💪 【${p.name}】克制住「${tile.name}」誘惑！`, 'good');
+                if (isZen) await applyObesityChange(p, -2, '自律克制美食', 'health', { noCombo: true });
+                else { SoundFX.good(); await sleep(650); }
               } else {
                 await showBroadcastBanner('🤤', `【${p.name}】破功狂嗑${tile.name}！`, `+${totalGain}% 肥胖`, '#f43f5e');
                 await applyObesityChange(p, totalGain, `${tile.name}破功`);
@@ -875,7 +900,8 @@ async function resolveLandedTile(p, tile) {
             }
           },
           {
-            icon: tile.icon, label: '放棄掙扎大吃紓壓',
+            icon: tile.icon, label: canBinge ? '放棄掙扎大吃紓壓' : `荷包見底 (需 ${bingeCost} 🪙)`,
+            disabled: !canBinge,
             effects: [
               ...(bingeCost > 0 ? [{ text: `🪙 花費 ${bingeCost} 幣`, tone: 'warn' }] : []),
               { text: `📈 +${totalGain}% 肥胖`, tone: 'bad' },
@@ -960,7 +986,10 @@ async function handleInjection(p, cfg) {
   p.injectionsUsed++;
   spawnEnergyBeam(p, 0xa855f7);
   SoundFX.inject();
-  if (cfg.instant > 0) await applyObesityChange(p, -cfg.instant, `施打${cfg.name}`, 'drug');
+  if (cfg.instant > 0) {
+    await applyObesityChange(p, -cfg.instant, `施打${cfg.name}`, 'drug');
+    if (await checkWinCondition()) return;
+  }
   if (cfg.dotTurns > 0) {
     p.dotTurns = cfg.dotTurns; p.dotAmount = cfg.dotAmt; p.dotName = cfg.name;
     addBattleLog(`💉 【${p.name}】施打 ${cfg.name}，接下來 ${cfg.dotTurns} 回合每回自動 -${cfg.dotAmt}%！`, 'info');
@@ -974,7 +1003,7 @@ async function handleInjection(p, cfg) {
   if (outcome.type === 'safe') {
     await showBroadcastBanner('✅', `【${p.name}】安全過關！`, '未出現明顯副作用', '#10b981');
   } else if (outcome.type === 'bloat') {
-    p.stepMod -= 1; p.sideEffectsHit++;
+    modifyStepMod(p, -1); p.sideEffectsHit++;
     await showBroadcastBanner('😣', `【${p.name}】輕微胃脹氣！`, '下回合移動步數 -1', '#f59e0b');
   } else if (outcome.type === 'nausea') {
     p.weakTurns = Math.max(p.weakTurns, 1); p.sideEffectsHit++;
@@ -996,6 +1025,16 @@ async function handleInjection(p, cfg) {
   updateHUD();
 }
 
+function recordObesitySnapshot(label) {
+  if (!GameState.players.length) return;
+  if (!Array.isArray(GameState.historyLabels)) GameState.historyLabels = ['開局'];
+  GameState.historyLabels.push(label);
+  GameState.players.forEach(pl => {
+    if (!Array.isArray(pl.obesityHistory)) pl.obesityHistory = [SharedGameConfig.INITIAL_OBESITY];
+    pl.obesityHistory.push(Math.round(pl.obesity));
+  });
+}
+
 async function checkWinCondition() {
   if (GameState.phase === 'GAME_OVER') return true;
   const winners = GameState.players
@@ -1004,8 +1043,9 @@ async function checkWinCondition() {
   if (winners.length > 0) {
     stopTurnTimer();
     GameState.phase = 'GAME_OVER';
+    recordObesitySnapshot(`R${GameState.round}達標`);
     const champ = winners[0];
-    await showBroadcastBanner('🏆', `【${champ.name}】率先達成 ≤ ${SharedGameConfig.WIN_OBESITY}% 瘦身目標！`, '恭喜奪得本局冠軍！', champ.colorHex, 2200);
+    await showBroadcastBanner('🏆', `【${champ.name}】率先達成 ≤ ${SharedGameConfig.WIN_OBESITY}% 瘦身目標！`, '恭喜奪得本局冠軍！', champ.colorHex, 2100);
     showGameOverModal(champ, `率先將肥胖值降至 ${Math.round(champ.obesity)}%（達標門檻 ≤ ${SharedGameConfig.WIN_OBESITY}%）！`);
     return true;
   }
@@ -1019,11 +1059,13 @@ async function endTurnAndAdvance() {
 
   const nextIdx = GameState.activeIdx + 1;
   if (nextIdx >= GameState.players.length) {
+    // Full round completed -> record every player's obesity for the settlement curve!
+    recordObesitySnapshot(`R${GameState.round}`);
     if (GameState.round >= GameState.maxRounds) {
       GameState.phase = 'GAME_OVER';
       const ranked = [...GameState.players].sort((a, b) => a.obesity - b.obesity || b.health - a.health);
       const champ = ranked[0];
-      await showBroadcastBanner('🏁', `全部 ${GameState.maxRounds} 回合結束！`, `由【${champ.name}】以 ${Math.round(champ.obesity)}% 肥胖值奪冠！`, champ.colorHex, 2200);
+      await showBroadcastBanner('🏁', `全部 ${GameState.maxRounds} 回合結束！`, `由【${champ.name}】以 ${Math.round(champ.obesity)}% 肥胖值奪冠！`, champ.colorHex, 2100);
       showGameOverModal(champ, `完成全部 ${GameState.maxRounds} 回合，最終肥胖值最低（${Math.round(champ.obesity)}%，健康度 ${champ.health}/5）！`);
       return;
     }

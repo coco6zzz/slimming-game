@@ -220,6 +220,7 @@ function buildPlayersIntoScene(playerConfigs) {
       tile: 0,
       obesity: SharedGameConfig.INITIAL_OBESITY,
       visualObesity: SharedGameConfig.INITIAL_OBESITY,
+      obesityHistory: [SharedGameConfig.INITIAL_OBESITY],
       health: 0,
       coins: SharedGameConfig.ECONOMY.INITIAL_COINS,
       cards: [],
@@ -281,6 +282,9 @@ function startGameFromSetup() {
   GameState.globalEventQueue = [];
   GameState.chestTiles = [];
   GameState.finalSprintAnnounced = false;
+  GameState.historyLabels = ['開局'];
+  GameState.lastGameOverPayload = null;
+  document.getElementById('btn-reopen-gameover')?.classList.add('hidden');
   GameState.battleLogs = [];
   const logPanel = document.getElementById('panel-log');
   if (logPanel) logPanel.innerHTML = '';
@@ -312,6 +316,9 @@ function startOnlineGameScene(rosterPlayers, isHost, isReconnect = false) {
   GameState.globalEventQueue = [];
   GameState.chestTiles = [];
   GameState.finalSprintAnnounced = false;
+  GameState.historyLabels = ['開局'];
+  GameState.lastGameOverPayload = null;
+  document.getElementById('btn-reopen-gameover')?.classList.add('hidden');
   GameState.battleLogs = [];
   const logPanel = document.getElementById('panel-log');
   if (logPanel) logPanel.innerHTML = '';
@@ -1018,7 +1025,7 @@ function switchTutorialTab(idx) {
         </div>
         <div class="glass-card rounded-2xl p-3">
           <div class="font-black text-orange-600 dark:text-orange-400 mb-1">🔥 燃脂連擊 & 🤮 虛弱不坐牢</div>
-          <p class="text-xs font-bold text-sub leading-relaxed">連擊 2 次 -2%、3 次起封頂 -3%；中噁心改為「虛弱 1 回合（禁卡＋限步 1＋藥效減半）」，保持全程參與感！</p>
+          <p class="text-xs font-bold text-sub leading-relaxed">健康減重 2 連擊 -2%、3 連擊封頂 -3%（健身教練最高 -4%）；針劑不疊連擊；中噁心改為虛弱 1 回合（禁卡＋限步 1＋藥效減半）！</p>
         </div>
         <div class="glass-card rounded-2xl p-3">
           <div class="font-black text-sky-600 dark:text-sky-400 mb-1">🪙 金幣經濟（可開關）& ⏱️ 倒數防掛機</div>
@@ -1036,7 +1043,7 @@ function switchTutorialTab(idx) {
       <div class="glass-card rounded-2xl p-3.5 space-y-1.5">
         <div class="font-black text-emerald-600 dark:text-emerald-400">💪 健康複利 vs 💉 三級瘦瘦針</div>
         <ul class="text-xs font-bold text-sub space-y-1 list-disc pl-5">
-          <li><b>❤️ Lv2～Lv5：</b>每回合基礎代謝自動 -2%～-5%；Lv3 解鎖「⚡步數×2」；Lv5 主動減重 ×1.25 倍。</li>
+          <li><b>❤️ Lv2～Lv5：</b>每回合基礎代謝自動 -2%～-5%；Lv3 解鎖「⚡步數×2」；Lv5 主動健康減重 ×1.25 倍（針劑獨立計算）。</li>
           <li><b>💉 溫和/長效/猛健樂：</b>快速暴瘦但有 25%～60% 副作用風險，停藥且健康 &lt; 2 進入反彈期（每回自然 +2% 且美食懲罰加重）。</li>
         </ul>
       </div>`;
@@ -1079,26 +1086,60 @@ function switchTutorialTab(idx) {
   }
 }
 
-/* ==================== GAME OVER REPORT MODAL (WITH REMATCH) ==================== */
+/* ==================== GAME OVER REPORT MODAL (WITH OBESITY TREND CHART & REMATCH) ==================== */
+function hideGameOverModalToPeek() {
+  document.getElementById('gameover-modal')?.classList.add('hidden');
+  document.getElementById('btn-reopen-gameover')?.classList.remove('hidden');
+  if (typeof SoundFX !== 'undefined') SoundFX.click();
+}
+
+function reopenGameOverModal() {
+  if (GameState.lastGameOverPayload) {
+    showGameOverModalFromData(GameState.lastGameOverPayload, true);
+  } else {
+    document.getElementById('gameover-modal')?.classList.remove('hidden');
+  }
+}
+
 function showGameOverModal(winner, reason) {
   const payload = {
     winnerName: winner.name,
     winnerObesity: Math.round(winner.obesity),
     reason,
+    historyLabels: Array.isArray(GameState.historyLabels) && GameState.historyLabels.length >= 2
+      ? [...GameState.historyLabels]
+      : ['開局', `R${GameState.round}`],
     players: GameState.players.map(pl => ({
       id: pl.id, name: pl.name, colorHex: pl.colorHex, talent: pl.talent,
       obesity: Math.round(pl.obesity), health: pl.health, coins: pl.coins,
       injectionsUsed: pl.injectionsUsed, sideEffectsHit: pl.sideEffectsHit,
-      healthLossTotal: pl.healthLossTotal, drugLossTotal: pl.drugLossTotal
+      healthLossTotal: pl.healthLossTotal, drugLossTotal: pl.drugLossTotal,
+      obesityHistory: Array.isArray(pl.obesityHistory) && pl.obesityHistory.length >= 2
+        ? [...pl.obesityHistory]
+        : [SharedGameConfig.INITIAL_OBESITY, Math.round(pl.obesity)]
     }))
   };
   if (NetworkAdapter.isHost()) NetworkAdapter.emitFX('gameOver', payload);
-  showGameOverModalFromData(payload);
+  showGameOverModalFromData(payload, false);
 }
 
-function showGameOverModalFromData({ winnerName, winnerObesity, reason, players }) {
-  SoundFX.victory();
-  FXOverlay.victoryFireworks();
+function showGameOverModalFromData(payload, isReopen = false) {
+  if (!payload || !Array.isArray(payload.players) || !payload.players.length) return;
+  GameState.phase = 'GAME_OVER';
+  GameState.lastGameOverPayload = payload;
+
+  // Force-close all active gameplay modals so NOTHING can cover or block the settlement report!
+  ['event-modal', 'dice-check-modal', 'roulette-modal', 'inspector-modal', 'tutorial-modal', 'targeting-banner', 'overlap-picker', 'dice-stage-overlay'].forEach(id => {
+    document.getElementById(id)?.classList.add('hidden');
+  });
+  document.getElementById('btn-reopen-gameover')?.classList.remove('hidden');
+
+  if (!isReopen) {
+    try { if (typeof SoundFX !== 'undefined') SoundFX.victory(); } catch (e) {}
+    try { if (typeof FXOverlay !== 'undefined') FXOverlay.victoryFireworks(); } catch (e) {}
+  }
+
+  const { winnerName, winnerObesity, reason, players, historyLabels } = payload;
   const sorted = [...players].sort((a, b) => a.obesity - b.obesity || b.health - a.health);
   const bestHealth = [...players].sort((a, b) => b.health - a.health || a.obesity - b.obesity)[0];
   const mostDrug = [...players].sort((a, b) => b.injectionsUsed - a.injectionsUsed || b.sideEffectsHit - a.sideEffectsHit)[0];
@@ -1127,8 +1168,8 @@ function showGameOverModalFromData({ winnerName, winnerObesity, reason, players 
     </div>`;
 
   document.getElementById('go-standings').innerHTML = sorted.map((pl, idx) => {
-    const totalLoss = Math.max(1, pl.healthLossTotal + pl.drugLossTotal);
-    const hPct = Math.round((pl.healthLossTotal / totalLoss) * 100);
+    const totalLoss = Math.max(1, (pl.healthLossTotal || 0) + (pl.drugLossTotal || 0));
+    const hPct = Math.round(((pl.healthLossTotal || 0) / totalLoss) * 100);
     const dPct = 100 - hPct;
     const tal = TALENTS.find(t => t.id === pl.talent) || TALENTS[0];
     return `
@@ -1144,7 +1185,7 @@ function showGameOverModalFromData({ winnerName, winnerObesity, reason, players 
             <span class="chip chip-good">❤️${pl.health}/5</span>
           </div>
         </div>
-        <div class="text-[11px] font-bold text-sub mb-1">減重貢獻：💪 健康 ${hPct}% (-${pl.healthLossTotal}%) vs 💉 藥物 ${dPct}% (-${pl.drugLossTotal}%)</div>
+        <div class="text-[11px] font-bold text-sub mb-1">減重貢獻：💪 健康 ${hPct}% (-${pl.healthLossTotal || 0}%) vs 💉 藥物 ${dPct}% (-${pl.drugLossTotal || 0}%)</div>
         <div class="h-2 rounded-full overflow-hidden flex bg-slate-200 dark:bg-slate-700">
           <div style="width:${hPct}%; background:#10b981;"></div>
           <div style="width:${dPct}%; background:#a855f7;"></div>
@@ -1163,4 +1204,13 @@ function showGameOverModalFromData({ winnerName, winnerObesity, reason, players 
   }
 
   document.getElementById('gameover-modal').classList.remove('hidden');
+
+  // Render Interactive Player Obesity Fluctuation Line Chart!
+  try {
+    if (typeof ObesityChart !== 'undefined') {
+      ObesityChart.render(historyLabels, players);
+    }
+  } catch (e) {
+    console.error('ObesityChart render error:', e);
+  }
 }

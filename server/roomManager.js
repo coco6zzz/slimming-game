@@ -53,6 +53,7 @@ class RoomManager {
         }
       ],
       lastSnapshot: null,
+      gameOverPayload: null,
       createdAt: Date.now()
     };
     this.rooms.set(code, room);
@@ -159,6 +160,7 @@ class RoomManager {
   resetForRematch(room) {
     room.started = false;
     room.lastSnapshot = null;
+    room.gameOverPayload = null;
     // Remove permanently disconnected non-host humans before rematch
     room.players = room.players.filter(p => p.seatId === 0 || p.isAI || p.connected);
     this.reindexSeats(room);

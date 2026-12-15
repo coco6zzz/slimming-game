@@ -45,9 +45,36 @@ function devSetDice(n) {
 async function devModPlayer(stat, delta) {
   const p = GameState.players[GameState.activeIdx];
   if (!p) return;
-  if (stat === 'obesity') await applyObesityChange(p, delta, '除錯調整', 'other', true);
-  else if (stat === 'health') addHealth(p, delta, '除錯調整');
+  if (stat === 'obesity') {
+    await applyObesityChange(p, delta, '除錯調整', 'other', true);
+    await checkWinCondition();
+  } else if (stat === 'health') addHealth(p, delta, '除錯調整');
   updateHUD();
+}
+
+function devTestGameOver() {
+  if (!GameState.players.length) return;
+  // If tested early in Round 1, synthesize realistic 6-round fluctuation curves so user can inspect chart!
+  if ((GameState.historyLabels || []).length < 3) {
+    GameState.historyLabels = ['開局', 'R1', 'R2', 'R3', 'R4', 'R5', 'R6'];
+    const sampleCurves = [
+      [80, 74, 65, 52, 41, 24, 9],
+      [80, 66, 54, 61, 44, 38, 26],
+      [80, 76, 70, 59, 46, 32, 18],
+      [80, 72, 78, 63, 55, 48, 35],
+      [80, 70, 58, 50, 56, 40, 29],
+      [80, 75, 68, 62, 51, 39, 22]
+    ];
+    GameState.players.forEach((pl, i) => {
+      const curve = sampleCurves[i % sampleCurves.length];
+      pl.obesityHistory = [...curve];
+      pl.obesity = curve[curve.length - 1];
+      pl.healthLossTotal = Math.max(pl.healthLossTotal, 28 + (i % 3) * 12);
+      pl.drugLossTotal = Math.max(pl.drugLossTotal, (i % 2) * 26);
+    });
+  }
+  const ranked = [...GameState.players].sort((a, b) => a.obesity - b.obesity || b.health - a.health);
+  showGameOverModal(ranked[0], '（除錯預覽）完整檢視結算報告與肥胖值波動曲線圖！');
 }
 
 function devSetObesity12() {
@@ -149,7 +176,7 @@ function runAutoSmokeTest() {
     ['18 命運 + 10 全場突發事件', FATE_EVENTS.length === 18 && GLOBAL_EVENTS.length === 10],
     ['3D 場景/骰子/雙黃金寶箱就緒', Boolean(scene && camera && renderer && dieMesh && chestMeshes.length === 2)],
     ['黃金寶箱已生成', GameState.chestTiles.length >= 1],
-    ['Models3D / FXOverlay / 計時器 / AI 就緒', typeof Models3D === 'object' && typeof FXOverlay === 'object' && typeof startTurnTimer === 'function' && typeof AIEngine === 'object']
+    ['Models3D / FXOverlay / ObesityChart / AI 就緒', typeof Models3D === 'object' && typeof FXOverlay === 'object' && typeof ObesityChart === 'object' && typeof AIEngine === 'object']
   ];
   const out = checks.map(([name, ok]) => `${ok ? '[PASS]' : '[FAIL]'} ${name}`).join('\n');
   document.getElementById('dev-smoke-out').textContent = out;
