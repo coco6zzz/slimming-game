@@ -2,9 +2,9 @@
    [MODULE 4B] Board3DView (v3.0 ACES 電影級光影、微縮沙盤渲染、可動角色動畫與視角控制)
    ===================================================================================== */
 let scene, camera, renderer, raycaster;
-let tileCoords = [], tileMeshes = [], animatedProps = [];
+let tileCoords = [], tileMeshes = [], tileGroups = [], tileBounce = [], animatedProps = [];
 let dieMesh, activeRingMesh, skyDomeMesh, plazaRingMesh, chestMeshes = [];
-let cloudGroups = [], ambientSparkles = [], lampBulbs = [], fountainObj = null, birdObjs = [];
+let cloudGroups = [], ambientSparkles = [], lampBulbs = [], fountainObj = null, birdObjs = [], rainbowGroup = null, sunOrb = null;
 let activeParticles = [], activeFloatSprites = [], activeShockwaves = [], activeBeams = [], activeProjectiles = [];
 let camSpherical = { radius: 29, theta: Math.PI * 0.25, phi: 0.88 };
 let camTarget = new THREE.Vector3(0, 0, 0);
@@ -17,7 +17,7 @@ const TILE_SIZE = 2.58;
 function initThreeScene() {
   const container = document.getElementById('canvas-container');
   scene = new THREE.Scene();
-  scene.fog = new THREE.FogExp2(0xdbeafe, 0.0072);
+  scene.fog = new THREE.FogExp2(0x7dd3fc, 0.0018);
 
   camera = new THREE.PerspectiveCamera(44, window.innerWidth / window.innerHeight, 0.5, 175);
   renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
@@ -25,15 +25,12 @@ function initThreeScene() {
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-  renderer.outputEncoding = THREE.sRGBEncoding;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.06;
   container.appendChild(renderer.domElement);
   raycaster = new THREE.Raycaster();
 
-  // Three-Point Toy-Diorama Lighting
-  scene.add(new THREE.HemisphereLight(0xf0f9ff, 0x86efac, 0.88));
-  const sun = new THREE.DirectionalLight(0xfffbeb, 1.08);
+  // Crisp, Saturated Toy-Park Lighting (Zero milky washout!)
+  scene.add(new THREE.HemisphereLight(0xe0f2fe, 0x4ade80, 0.72));
+  const sun = new THREE.DirectionalLight(0xfffbeb, 0.92);
   sun.position.set(16, 30, 18);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
@@ -42,7 +39,7 @@ function initThreeScene() {
   sun.shadow.camera.top = 23;  sun.shadow.camera.bottom = -23;
   scene.add(sun);
 
-  const rimLight = new THREE.DirectionalLight(0xbae6fd, 0.35);
+  const rimLight = new THREE.DirectionalLight(0x7dd3fc, 0.22);
   rimLight.position.set(-18, 14, -16);
   scene.add(rimLight);
 
@@ -55,6 +52,8 @@ function initThreeScene() {
   ambientSparkles = env.ambientSparkles;
   fountainObj = env.fountain;
   birdObjs = env.birds;
+  rainbowGroup = env.rainbowGroup;
+  sunOrb = env.sunOrb;
 
   // Build 24 Unique Tiles + Bespoke Landmarks
   tileCoords = [];
@@ -94,53 +93,64 @@ function updateSkyTheme(isDark) {
   if (!skyDomeMesh) return;
   skyDomeMesh.material.map = isDark ? skyDomeMesh.userData.nightTex : skyDomeMesh.userData.dayTex;
   skyDomeMesh.material.needsUpdate = true;
-  scene.fog.color.setHex(isDark ? 0x0f172a : 0xdbeafe);
-  lampBulbs.forEach(b => b.material.emissiveIntensity = isDark ? 2.1 : 0.7);
+  scene.fog.color.setHex(isDark ? 0x0f172a : 0x7dd3fc);
+  if (rainbowGroup) rainbowGroup.visible = !isDark;
+  if (sunOrb) sunOrb.visible = !isDark;
+  lampBulbs.forEach(b => b.material.emissiveIntensity = isDark ? 2.2 : 0.65);
 }
 
 function buildTile3D(tile, x, z) {
   const group = new THREE.Group();
   group.position.set(x, 0, z);
 
-  // High-res 384x384 crisp tile face card
+  // High-res 384x384 vibrant party-game tile face
   const c = document.createElement('canvas'); c.width = 384; c.height = 384;
   const ctx = c.getContext('2d');
   const hexColor = '#' + tile.color.toString(16).padStart(6, '0');
-  const grad = ctx.createLinearGradient(0, 0, 384, 384);
-  grad.addColorStop(0, '#ffffff');
-  grad.addColorStop(1, '#f8fafc');
-  ctx.fillStyle = grad; ctx.fillRect(0, 0, 384, 384);
+  const softBgMap = {
+    start: '#dcfce7', daily: '#e0e7ff', sport: '#e0f2fe',
+    food: '#ffe4e6', veggie: '#dcfce7', clinic: '#f3e8ff', fate: '#fef3c7'
+  };
+  ctx.fillStyle = softBgMap[tile.type] || '#ffffff';
+  ctx.fillRect(0, 0, 384, 384);
 
-  // Colored border + inner accent line
-  ctx.strokeStyle = hexColor;
-  ctx.lineWidth = 28; ctx.strokeRect(14, 14, 356, 356);
-  ctx.strokeStyle = 'rgba(255,255,255,0.65)';
-  ctx.lineWidth = 4; ctx.strokeRect(30, 30, 324, 324);
+  // Inner crisp white center card
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(24, 90, 336, 270);
 
-  // Tile number pill
+  // Vivid top header ribbon
   ctx.fillStyle = hexColor;
-  ctx.beginPath(); ctx.roundRect ? ctx.roundRect(36, 36, 78, 42, 16) : ctx.rect(36, 36, 78, 42); ctx.fill();
-  ctx.fillStyle = '#ffffff'; ctx.font = '900 24px "Noto Sans TC", sans-serif'; ctx.textAlign = 'center';
-  ctx.fillText(`#${tile.id}`, 75, 66);
+  ctx.fillRect(0, 0, 384, 94);
 
-  // Crisp icon + label
-  ctx.font = '98px sans-serif'; ctx.fillText(tile.icon, 192, 212);
-  ctx.fillStyle = '#0f172a'; ctx.font = '900 38px "Noto Sans TC", sans-serif';
-  ctx.fillText(tile.name.slice(0, 6), 192, 320);
+  // Thick saturated frame
+  ctx.strokeStyle = hexColor;
+  ctx.lineWidth = 24; ctx.strokeRect(12, 12, 360, 360);
+
+  // Crisp #id pill + type tag inside colored ribbon
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '900 34px "Noto Sans TC", sans-serif'; ctx.textAlign = 'left';
+  ctx.fillText(`#${tile.id}`, 32, 62);
+  const typeTag = { start:'起點', daily:'補給', sport:'運動', food:'美食', veggie:'飲食', clinic:'診所', fate:'事件' }[tile.type] || '';
+  ctx.textAlign = 'right';
+  ctx.fillText(typeTag, 352, 62);
+
+  // Big vivid icon + bold readable name
+  ctx.textAlign = 'center';
+  ctx.font = '106px sans-serif'; ctx.fillText(tile.icon, 192, 224);
+  ctx.fillStyle = '#0f172a'; ctx.font = '900 40px "Noto Sans TC", sans-serif';
+  ctx.fillText(tile.name.slice(0, 6), 192, 326);
 
   const topTex = new THREE.CanvasTexture(c);
-  topTex.encoding = THREE.sRGBEncoding;
 
-  // Double-tier chamfered plinth for premium board-game tile depth
   const plinth = new THREE.Mesh(
     new THREE.BoxGeometry(TILE_SIZE + 0.14, 0.14, TILE_SIZE + 0.14),
-    new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.75 })
+    new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.7 })
   );
   plinth.position.y = 0.08; plinth.receiveShadow = true;
   group.add(plinth);
 
-  const sideMat = new THREE.MeshStandardMaterial({ color: tile.color, roughness: 0.52, metalness: 0.05 });
-  const topMat  = new THREE.MeshStandardMaterial({ map: topTex, roughness: 0.45 });
+  const sideMat = new THREE.MeshStandardMaterial({ color: tile.color, roughness: 0.42, metalness: 0.05 });
+  const topMat  = new THREE.MeshStandardMaterial({ map: topTex, roughness: 0.4 });
   const base = new THREE.Mesh(
     new THREE.BoxGeometry(TILE_SIZE, 0.28, TILE_SIZE),
     [sideMat, sideMat, topMat, sideMat, sideMat, sideMat]
@@ -149,6 +159,8 @@ function buildTile3D(tile, x, z) {
   base.userData = { tileId: tile.id };
   group.add(base);
   tileMeshes.push(base);
+  tileGroups[tile.id] = group;
+  tileBounce[tile.id] = 0;
 
   // Bespoke 3D miniature landmark placed cleanly on outer edge of tile
   const prop = Models3D.buildTileLandmark(tile, animatedProps);
@@ -164,6 +176,18 @@ function createCharacterRig(colorHex, playerId, talent = 'coach') {
   const rig = Models3D.createStylizedCharacterRig(colorHex, playerId, talent);
   scene.add(rig.root);
   return rig;
+}
+
+function pulseTile(tileId, colorHex = null, fromRemote = false) {
+  if (typeof tileId !== 'number' || !tileGroups[tileId]) return;
+  tileBounce[tileId] = 1.0;
+  const c = tileCoords[tileId];
+  if (c && colorHex) {
+    spawnShockwave(new THREE.Vector3(c.x, 0.4, c.z), colorHex);
+  }
+  if (!fromRemote && NetworkAdapter.isHost()) {
+    NetworkAdapter.emitFX('tilePulse', { tileId, colorHex });
+  }
 }
 
 function triggerCharacterCelebrate(player, durSec = 1.4) {
@@ -284,7 +308,6 @@ function spawn3DFloatSprite(player, text, color = '#10b981', fromRemote = false)
   ctx.lineWidth = 9; ctx.strokeStyle = 'rgba(15,23,42,0.92)'; ctx.strokeText(text, 256, 68);
   ctx.fillStyle = color; ctx.fillText(text, 256, 68);
   const tex = new THREE.CanvasTexture(c);
-  tex.encoding = THREE.sRGBEncoding;
   const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false }));
   sp.position.copy(player.rig.root.position).add(new THREE.Vector3(0, 2.6, 0));
   sp.scale.set(3.8, 0.85, 1);
@@ -714,6 +737,14 @@ function animateLoop() {
   });
 
   if (plazaRingMesh) plazaRingMesh.rotation.z = -t * 0.5;
+  for (let i = 0; i < tileGroups.length; i++) {
+    if (tileBounce[i] > 0.001) {
+      tileBounce[i] = Math.max(0, tileBounce[i] - dt * 3.8);
+      tileGroups[i].position.y = -Math.sin(tileBounce[i] * Math.PI) * 0.22;
+    } else if (tileGroups[i]) {
+      tileGroups[i].position.y = 0;
+    }
+  }
   chestMeshes.forEach((cm, idx) => {
     if (cm && cm.visible) {
       cm.rotation.y = t * 1.55 + idx * 1.2;
@@ -801,11 +832,16 @@ function animateLoop() {
       }
     }
 
+    const sameTilePeers = GameState.players.filter(o => o.tile === p.tile);
+    const peerRank = sameTilePeers.findIndex(o => o.id === p.id);
+    const stackLiftPx = sameTilePeers.length > 1 ? peerRank * 24 : 0;
+
+    p.nameplateEl.classList.toggle('active-turn', activeP && activeP.id === p.id && GameState.phase !== 'SETUP');
     const worldPos = p.rig.root.position.clone().add(new THREE.Vector3(0, 2.38, 0));
     worldPos.project(camera);
     if (worldPos.z < 1) {
       p.nameplateEl.style.left = ((worldPos.x * 0.5 + 0.5) * window.innerWidth) + 'px';
-      p.nameplateEl.style.top  = ((-worldPos.y * 0.5 + 0.5) * window.innerHeight) + 'px';
+      p.nameplateEl.style.top  = (((-worldPos.y * 0.5 + 0.5) * window.innerHeight) - stackLiftPx) + 'px';
       p.nameplateEl.style.display = 'flex';
     } else p.nameplateEl.style.display = 'none';
   });
@@ -848,6 +884,12 @@ function animateLoop() {
     else {
       pr.mesh.position.lerpVectors(pr.start, pr.end, pr.t);
       pr.mesh.position.y += Math.sin(pr.t * Math.PI) * 3.8;
+      if (Math.random() < 0.6) {
+        const spark = new THREE.Mesh(new THREE.SphereGeometry(0.08, 6, 6), new THREE.MeshBasicMaterial({ color: pr.mesh.material.color }));
+        spark.position.copy(pr.mesh.position);
+        scene.add(spark);
+        activeParticles.push({ mesh: spark, vel: new THREE.Vector3((Math.random()-0.5)*0.05, 0.03, (Math.random()-0.5)*0.05), life: 0.65 });
+      }
     }
   }
   if (cameraShakeMag > 0.005) {

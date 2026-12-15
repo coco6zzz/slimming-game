@@ -17,7 +17,7 @@ const io = new Server(server, {
 app.use(express.static(path.join(__dirname, '..', 'public')));
 
 app.get('/health', (req, res) => {
-  res.json({ ok: true, version: '3.0.0', rooms: roomManager.rooms.size, uptime: Math.round(process.uptime()) });
+  res.json({ ok: true, version: '3.5.0', rooms: roomManager.rooms.size, uptime: Math.round(process.uptime()) });
 });
 
 io.on('connection', (socket) => {
@@ -187,5 +187,5 @@ io.on('connection', (socket) => {
 
 const PORT = process.env.PORT || 3000;
 server.listen(PORT, '0.0.0.0', () => {
-  console.log(`🚀 瘦身大作戰 v3.0（3D 精品微縮沙盤・生活主題互動版）已啟動：http://localhost:${PORT}`);
+  console.log(`🚀 瘦身大作戰 v3.5（繽紛派對 3D 微縮沙盤 × 全動畫演出強化版）已啟動：http://localhost:${PORT}`);
 });

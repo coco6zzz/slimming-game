@@ -490,6 +490,7 @@ function updateHUD() {
   const rollBtn = document.getElementById('btn-roll');
   if (rollBtn) {
     rollBtn.disabled = !canInteract;
+    rollBtn.classList.toggle('btn-roll-ready', canInteract);
     if (!isMyTurnNow) {
       rollBtn.textContent = activeP.isAI ? `🤖 ${activeP.short}` : `⏳ ${activeP.short}`;
     } else if (!canInteract) {
@@ -568,8 +569,20 @@ function closeRightDrawer() {
 /* ==================== EVENT CHOICE MODAL (AI + TIMER + ONLINE SYNC) ==================== */
 function renderEventModalDOM({ icon, badge, title, desc, options, canChoose, actorName, onChooseIndex }) {
   const modal = document.getElementById('event-modal');
+  const cardEl = document.getElementById('ev-panel-card');
+  const headerBar = document.getElementById('ev-header-bar');
+  const bTxt = badge || '事件抉擇';
+  let grad = 'from-emerald-500 to-teal-500', borderCol = '#10b981';
+  if (bTxt.includes('運動')) { grad = 'from-sky-500 to-blue-600'; borderCol = '#0284c7'; }
+  else if (bTxt.includes('美食')) { grad = 'from-rose-500 to-pink-500'; borderCol = '#f43f5e'; }
+  else if (bTxt.includes('診所') || bTxt.includes('醫療')) { grad = 'from-purple-500 to-fuchsia-600'; borderCol = '#9333ea'; }
+  else if (bTxt.includes('命運')) { grad = 'from-amber-500 to-orange-500'; borderCol = '#f59e0b'; }
+  else if (bTxt.includes('黑咖啡')) { grad = 'from-cyan-500 to-sky-600'; borderCol = '#0ea5e9'; }
+  if (headerBar) headerBar.className = `h-2.5 w-full rounded-t-2xl sm:rounded-t-3xl bg-gradient-to-r ${grad}`;
+  if (cardEl) cardEl.style.borderColor = borderCol;
+
   document.getElementById('ev-icon').textContent = icon || '🎲';
-  document.getElementById('ev-badge').textContent = badge || '事件抉擇';
+  document.getElementById('ev-badge').textContent = bTxt;
   document.getElementById('ev-title').textContent = title || '請選擇行動';
   document.getElementById('ev-desc').textContent = desc || '';
 
@@ -686,7 +699,9 @@ function renderRemoteEventModal(payload) {
   });
 }
 
-/* ==================== INTERACTIVE DICE CHECK MODAL (AI + TIMER + SYNC) ==================== */
+/* ==================== INTERACTIVE DICE CHECK MODAL (3D TUMBLING DIE + CONFETTI) ==================== */
+let dcCubeEl = null;
+
 function runInteractiveDiceCheck(player, { title, desc, threshold, successText, failText }) {
   return new Promise((resolve) => {
     const modal = document.getElementById('dice-check-modal');
@@ -699,7 +714,10 @@ function runInteractiveDiceCheck(player, { title, desc, threshold, successText, 
     document.getElementById('dc-suc').textContent = successText || '成功';
     document.getElementById('dc-fail').textContent = failText || '失敗';
     resBox.classList.add('hidden');
+    dcCubeEl = FXOverlay.mount3DCssDie('dc-die-wrap', 78);
+
     rollBtn.disabled = !canRollLocally;
+    rollBtn.classList.toggle('btn-roll-ready', canRollLocally);
     rollBtn.textContent = canRollLocally
       ? `🎲 【${player.short}】點擊擲骰判定！`
       : `⏳ 等待【${player.name}】擲骰判定…`;
@@ -711,21 +729,33 @@ function runInteractiveDiceCheck(player, { title, desc, threshold, successText, 
       stopTurnTimer();
       NetworkAdapter.clearPromptHandler();
       rollBtn.disabled = true;
-      rollBtn.textContent = '🎲 3D 骰子翻滾判定中…';
+      rollBtn.classList.remove('btn-roll-ready');
+      rollBtn.textContent = '🎲 骰子急速翻滾判定中…';
 
       const val = GameState.devLockedDice > 0 ? GameState.devLockedDice : (Math.floor(Math.random() * 6) + 1);
       const ok = val >= threshold;
       if (NetworkAdapter.isHost()) {
         NetworkAdapter.emitFX('diceCheckResult', { val, ok, threshold });
       }
-      await animate3DDie(val, true);
+      await Promise.all([
+        animate3DDie(val, true),
+        FXOverlay.spin3DCssDie(dcCubeEl, val, 1020)
+      ]);
 
       resBox.className = `my-3 p-3 rounded-2xl font-black text-base ${ok ? 'chip-good' : 'chip-bad'}`;
-      resBox.textContent = `擲出 ${val} 點（需 ≥ ${threshold}）→ ${ok ? '✅ 判定成功！' : '❌ 判定失敗！'}`;
+      resBox.textContent = `🎲 擲出 ${val} 點（需 ≥ ${threshold}）→ ${ok ? '🎉 判定成功！' : '💥 判定失敗！'}`;
       resBox.classList.remove('hidden');
-      if (ok) SoundFX.good(); else SoundFX.bad();
+      if (ok) {
+        SoundFX.good();
+        FXOverlay.burstConfetti({ count: 48, originX: 0.5, originY: 0.45, spread: 0.9 }, true);
+        FXOverlay.flashScreen('rgba(16, 185, 129, 0.28)', 350, true);
+      } else {
+        SoundFX.bad();
+        triggerCameraShake(0.28, true);
+        FXOverlay.flashScreen('rgba(244, 63, 94, 0.30)', 350, true);
+      }
 
-      await sleep(1100);
+      await sleep(1150);
       modal.classList.add('hidden');
       resolve(ok);
     };
@@ -764,14 +794,18 @@ function renderRemoteDiceCheckModal({ actorId, actorName, actorShort, title, des
   document.getElementById('dc-suc').textContent = successText || '成功';
   document.getElementById('dc-fail').textContent = failText || '失敗';
   resBox.classList.add('hidden');
+  dcCubeEl = FXOverlay.mount3DCssDie('dc-die-wrap', 78);
+
   rollBtn.disabled = !canRoll;
+  rollBtn.classList.toggle('btn-roll-ready', canRoll);
   rollBtn.textContent = canRoll
     ? `🎲 【${actorShort}】點擊擲骰判定！`
     : `⏳ 等待【${actorName}】擲骰判定…`;
 
   rollBtn.onclick = canRoll ? () => {
     rollBtn.disabled = true;
-    rollBtn.textContent = '🎲 3D 骰子翻滾判定中…';
+    rollBtn.classList.remove('btn-roll-ready');
+    rollBtn.textContent = '🎲 骰子急速翻滾判定中…';
     SoundFX.click();
     NetworkAdapter.sendAction('rollDiceCheck');
   } : null;
@@ -783,13 +817,25 @@ async function showRemoteDiceCheckResult({ val, ok, threshold }) {
   const resBox = document.getElementById('dc-result-box');
   const rollBtn = document.getElementById('dc-roll-btn');
   rollBtn.disabled = true;
-  rollBtn.textContent = '🎲 3D 骰子翻滾判定中…';
-  await animate3DDie(val, true);
+  rollBtn.classList.remove('btn-roll-ready');
+  rollBtn.textContent = '🎲 骰子急速翻滾判定中…';
+  await Promise.all([
+    animate3DDie(val, true),
+    FXOverlay.spin3DCssDie(dcCubeEl, val, 1020)
+  ]);
   resBox.className = `my-3 p-3 rounded-2xl font-black text-base ${ok ? 'chip-good' : 'chip-bad'}`;
-  resBox.textContent = `擲出 ${val} 點（需 ≥ ${threshold}）→ ${ok ? '✅ 判定成功！' : '❌ 判定失敗！'}`;
+  resBox.textContent = `🎲 擲出 ${val} 點（需 ≥ ${threshold}）→ ${ok ? '🎉 判定成功！' : '💥 判定失敗！'}`;
   resBox.classList.remove('hidden');
-  if (ok) SoundFX.good(); else SoundFX.bad();
-  await sleep(1100);
+  if (ok) {
+    SoundFX.good();
+    FXOverlay.burstConfetti({ count: 48, originX: 0.5, originY: 0.45, spread: 0.9 }, true);
+    FXOverlay.flashScreen('rgba(16, 185, 129, 0.28)', 350, true);
+  } else {
+    SoundFX.bad();
+    triggerCameraShake(0.28, true);
+    FXOverlay.flashScreen('rgba(244, 63, 94, 0.30)', 350, true);
+  }
+  await sleep(1150);
   modal.classList.add('hidden');
 }
 
@@ -881,12 +927,24 @@ function spinRouletteWheel(title, segments, forcedChosenIndex = null, fromRemote
       if (tickIdx !== lastTickIdx) {
         lastTickIdx = tickIdx;
         SoundFX.tick();
+        const ptr = document.getElementById('rl-pointer');
+        if (ptr) {
+          ptr.classList.remove('pointer-kick');
+          void ptr.offsetWidth;
+          ptr.classList.add('pointer-kick');
+        }
       }
 
       if (t < 1) requestAnimationFrame(frame);
       else {
         resEl.textContent = `🎯 判定結果：【${chosen.label}】(${chosen.prob}%)`;
-        if (chosen.type === 'safe') SoundFX.good(); else SoundFX.bad();
+        if (chosen.type === 'safe') {
+          SoundFX.good();
+          FXOverlay.burstConfetti({ count: 45, originX: 0.5, originY: 0.48, spread: 0.9 }, true);
+        } else {
+          SoundFX.bad();
+          FXOverlay.flashScreen('rgba(244, 63, 94, 0.30)', 380, true);
+        }
         setTimeout(() => { modal.classList.add('hidden'); resolve(chosen); }, 1100);
       }
     };
@@ -1040,6 +1098,7 @@ function showGameOverModal(winner, reason) {
 
 function showGameOverModalFromData({ winnerName, winnerObesity, reason, players }) {
   SoundFX.victory();
+  FXOverlay.victoryFireworks();
   const sorted = [...players].sort((a, b) => a.obesity - b.obesity || b.health - a.health);
   const bestHealth = [...players].sort((a, b) => b.health - a.health || a.obesity - b.obesity)[0];
   const mostDrug = [...players].sort((a, b) => b.injectionsUsed - a.injectionsUsed || b.sideEffectsHit - a.sideEffectsHit)[0];

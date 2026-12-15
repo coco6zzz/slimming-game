@@ -145,7 +145,11 @@ async function applyObesityChange(player, delta, reason = '', source = 'other', 
     const comboTxt = comboBonus ? ` 🔥連擊${comboBonus}%` : '';
     spawn3DFloatSprite(player, `${finalDelta}% 肥胖 (${reason}${comboTxt})`, comboBonus ? '#fbbf24' : '#34d399');
     addBattleLog(`📉 【${player.name}】${reason}${comboTxt}：肥胖 ${before}% → <b>${after}%</b> (${finalDelta}%)`, 'good');
-    triggerCharacterCelebrate(player, 1.35);
+    triggerCharacterCelebrate(player, 1.45);
+    if (comboBonus || Math.abs(finalDelta) >= 8) {
+      FXOverlay.burstConfetti({ count: comboBonus ? 48 : 34, originX: 0.5, originY: 0.48, spread: 0.9 });
+      FXOverlay.flashScreen('rgba(16, 185, 129, 0.28)', 360);
+    }
     SoundFX.good();
   } else if (finalDelta > 0) {
     spawn3DParticles(player.rig.root.position, 0xf43f5e, 18);
@@ -153,6 +157,7 @@ async function applyObesityChange(player, delta, reason = '', source = 'other', 
     if (NetworkAdapter.isHost()) NetworkAdapter.emitFX('particles', { playerId: player.id, colorHex: 0xf43f5e, count: 18, shockwave: true, sfx: 'bad' });
     spawn3DFloatSprite(player, `+${finalDelta}% 肥胖 (${reason})`, '#fb7185');
     addBattleLog(`📈 【${player.name}】${reason}：肥胖 ${before}% → <b>${after}%</b> (+${finalDelta}%)`, 'bad');
+    if (finalDelta >= 5) FXOverlay.flashScreen('rgba(244, 63, 94, 0.26)', 340);
     SoundFX.bad();
   }
   updateHUD();
@@ -298,6 +303,7 @@ async function useItemCard(p, idx, fromRemote = false, presetTarget = null) {
     if (target.regiftShield) {
       target.regiftShield = false;
       SoundFX.regift();
+      FXOverlay.flashScreen('rgba(168, 85, 247, 0.32)', 400);
       await showBroadcastBanner('🙅', `【${target.name}】禮貌婉拒轉送！`, `「我在飲控，這杯珍奶請你喝！」【${p.name}】反喝 +6% 肥胖！`, '#a855f7');
       await spawnProjectileVFX(target, p, 0xc084fc);
       triggerCameraShake(0.3);
@@ -328,6 +334,7 @@ async function useItemCard(p, idx, fromRemote = false, presetTarget = null) {
     if (target.regiftShield) {
       target.regiftShield = false;
       SoundFX.regift();
+      FXOverlay.flashScreen('rgba(168, 85, 247, 0.32)', 400);
       await showBroadcastBanner('🙅', `【${target.name}】微笑把提拉米蘇推回去！`, `【${p.name}】只好自己吃掉：+4% 肥胖・下回步數 -1！`, '#a855f7');
       await spawnProjectileVFX(target, p, 0xc084fc);
       p.stepMod -= 1;
@@ -342,6 +349,7 @@ async function useItemCard(p, idx, fromRemote = false, presetTarget = null) {
     if (target.regiftShield) {
       target.regiftShield = false;
       SoundFX.regift();
+      FXOverlay.flashScreen('rgba(168, 85, 247, 0.32)', 400);
       await showBroadcastBanner('🙅', `【${target.name}】堅持早睡反推一部更長的神劇！`, `【${p.name}】自己熬夜追劇：水腫 +3%・下回步數 -2！`, '#a855f7');
       await spawnProjectileVFX(target, p, 0xc084fc);
       p.stepMod -= 2;
@@ -357,6 +365,7 @@ async function useItemCard(p, idx, fromRemote = false, presetTarget = null) {
     if (target.regiftShield) {
       target.regiftShield = false;
       SoundFX.regift();
+      FXOverlay.flashScreen('rgba(168, 85, 247, 0.32)', 400);
       await showBroadcastBanner('🙅', `【${target.name}】禮貌婉拒網紅偏方！`, `反送給【${p.name}】自己開盲盒試吃！`, '#a855f7');
       await spawnProjectileVFX(target, p, 0xc084fc);
       victim = p;
@@ -469,21 +478,30 @@ async function handleRollClick(fromRemote = false) {
   updateHUD();
 
   let roll = GameState.devLockedDice > 0 ? GameState.devLockedDice : (Math.floor(Math.random() * 6) + 1);
-  await animate3DDie(roll);
 
   let steps = roll;
+  let modText = '';
   if (p.weakActiveThisTurn) {
     steps = 1;
-    await showBroadcastBanner('🤮', `【${p.name}】噁心虛弱限步！`, `雖骰出 ${roll} 點，但身體不適僅能移動 1 格`, '#f43f5e', 1350);
+    modText = '🤮 噁心虛弱・限走 1 格';
   } else {
     if (GameState.doubleStepActive) {
       steps *= 2; p.doubleStepUsed = true; GameState.doubleStepActive = false;
+      modText = `⚡ 健康步數 ×2 ➜ 共走 ${steps} 格！`;
     }
     if (p.stepMod !== 0) {
-      steps = Math.max(1, steps + p.stepMod);
+      const m = p.stepMod;
+      steps = Math.max(1, steps + m);
       p.stepMod = 0;
+      modText = `${modText ? modText + '・' : ''}${m > 0 ? `☕ 步數 +${m}` : `🐢 步數 ${m}`} ➜ 走 ${steps} 格`;
     }
   }
+
+  // Play 3D center die launch + 3D CSS tumbling dice showcase simultaneously!
+  await Promise.all([
+    animate3DDie(roll),
+    FXOverlay.playDiceStage({ playerName: p.name, playerColor: p.colorHex, roll, steps, modifierText: modText })
+  ]);
 
   let backward = false;
   if (p.blurredTurns > 0) {
@@ -502,8 +520,9 @@ async function handleRollClick(fromRemote = false) {
     const toPos = new THREE.Vector3(tileCoords[next].x + off.x, 0.38, tileCoords[next].z + off.z);
     SoundFX.hop();
     if (NetworkAdapter.isHost()) NetworkAdapter.emitFX('hop', { playerId: p.id, toTile: next, dur: 410, spin: backward });
-    await animateHop(p.rig.root, p.rig.root.position.clone(), toPos, 410, backward);
+    await animateHop(p.rig.root, p.rig.root.position.clone(), toPos, 390, backward);
     p.tile = next;
+    pulseTile(next, null);
 
     if (!backward && next === 0 && i < steps - 1) {
       SoundFX.coin();
@@ -524,9 +543,14 @@ async function resolveFinalLanding(p) {
   await sleep(160);
   const landedTileId = p.tile;
 
+  // Final Landing Tile Spotlight Pulse!
+  pulseTile(landedTileId, BOARD_TILES[landedTileId]?.color || 0x10b981);
+
   // Dual / Single Golden Chest check
   if (GameState.chestTiles.includes(landedTileId)) {
     SoundFX.victory();
+    FXOverlay.burstConfetti({ count: 80, originX: 0.5, originY: 0.42, spread: 1.15 });
+    FXOverlay.flashScreen('rgba(251, 191, 36, 0.34)', 450);
     triggerCameraShake(0.3);
     const coinMsg = GameState.economyEnabled ? `・+${SharedGameConfig.ECONOMY.CHEST_REWARD} 🪙` : '';
     await showBroadcastBanner('🎁', `【${p.name}】精準停在 3D 黃金寶箱格！`, `-6% 肥胖・+1 健康度・+1 道具卡${coinMsg}！`, '#f59e0b', 1850);
@@ -545,46 +569,83 @@ function animate3DDie(result, fromRemote = false) {
   if (!fromRemote && NetworkAdapter.isHost()) NetworkAdapter.emitFX('die', { result });
   return new Promise(resolve => {
     SoundFX.roll();
-    const start = performance.now(), dur = 1100;
+    const start = performance.now(), dur = 1120;
     const faceRot = { 1:[0,0,Math.PI/2], 2:[0,0,-Math.PI/2], 3:[0,0,0], 4:[Math.PI,0,0], 5:[-Math.PI/2,0,0], 6:[Math.PI/2,0,0] }[result] || [0,0,0];
+    let bounced = false;
     const step = (now) => {
       const t = Math.min(1, (now - start) / dur);
       const ease = 1 - Math.pow(1 - t, 3);
-      dieMesh.position.y = 1.72 + Math.sin(t * Math.PI) * 3.2;
-      dieMesh.rotation.set(faceRot[0] + (1 - ease) * Math.PI * 6, faceRot[1] + (1 - ease) * Math.PI * 5, faceRot[2] + (1 - ease) * Math.PI * 4);
+      // Primary high arc (0..0.72) + joyful secondary bounce (0.72..1.0)!
+      let h = 0;
+      if (t < 0.72) {
+        const lt = t / 0.72;
+        h = Math.sin(lt * Math.PI) * 3.8;
+      } else {
+        if (!bounced) {
+          bounced = true;
+          spawn3DParticles(new THREE.Vector3(0, 1.4, 0), 0xfacc15, 18, 0.12);
+          spawnShockwave(new THREE.Vector3(0, 0.8, 0), 0xfbbf24);
+        }
+        const lt = (t - 0.72) / 0.28;
+        h = Math.sin(lt * Math.PI) * 0.85;
+      }
+      dieMesh.position.y = 1.72 + h;
+      const sc = t > 0.7 && t < 0.78 ? 1.12 : 1.0;
+      dieMesh.scale.set(sc, 2 - sc, sc);
+      dieMesh.rotation.set(
+        faceRot[0] + (1 - ease) * Math.PI * 6,
+        faceRot[1] + (1 - ease) * Math.PI * 5,
+        faceRot[2] + (1 - ease) * Math.PI * 4
+      );
       if (t < 1) requestAnimationFrame(step);
-      else { dieMesh.position.y = 1.72; dieMesh.rotation.set(...faceRot); resolve(); }
+      else {
+        dieMesh.position.y = 1.72;
+        dieMesh.scale.set(1, 1, 1);
+        dieMesh.rotation.set(...faceRot);
+        resolve();
+      }
     };
     requestAnimationFrame(step);
   });
 }
 
-function animateHop(obj, from, to, dur = 410, spin = false) {
+function animateHop(obj, from, to, dur = 390, spin = false) {
   return new Promise(resolve => {
     const start = performance.now();
     const dx = to.x - from.x, dz = to.z - from.z;
     const targetYaw = (Math.hypot(dx, dz) > 0.05) ? Math.atan2(dx, dz) : obj.rotation.y;
+    const owner = GameState.players.find(pl => pl.rig && pl.rig.root === obj);
+
     const step = (now) => {
       const t = Math.min(1, (now - start) / dur);
       obj.position.lerpVectors(from, to, t);
-      obj.position.y = from.y + Math.sin(t * Math.PI) * 1.15;
+      obj.position.y = from.y + Math.sin(t * Math.PI) * 1.28;
       obj.rotation.y = spin ? (targetYaw + t * Math.PI * 2) : targetYaw;
-      // Animate articulated legs during hop!
-      const owner = GameState.players.find(pl => pl.rig && pl.rig.root === obj);
+
+      // Playful squash & stretch (squash on launch/landing, stretch mid-air!)
+      let sy = 1.0;
+      if (t < 0.14) sy = 1 - (t / 0.14) * 0.14;
+      else if (t < 0.84) sy = 1 + Math.sin(((t - 0.14) / 0.7) * Math.PI) * 0.16;
+      else sy = 1 - Math.sin(((t - 0.84) / 0.16) * Math.PI) * 0.18;
+      const sxz = 1 / Math.sqrt(sy);
+      obj.scale.set(sxz, sy, sxz);
+
       if (owner && owner.rig.leftLeg && owner.rig.rightLeg) {
-        const stride = Math.sin(t * Math.PI) * 0.65;
+        const stride = Math.sin(t * Math.PI) * 0.72;
         owner.rig.leftLeg.rotation.x = stride;
         owner.rig.rightLeg.rotation.x = -stride;
       }
+
       if (t < 1) requestAnimationFrame(step);
       else {
         obj.position.copy(to);
+        obj.scale.set(1, 1, 1);
         obj.rotation.y = targetYaw;
-        const owner = GameState.players.find(pl => pl.rig && pl.rig.root === obj);
         if (owner && owner.rig.leftLeg && owner.rig.rightLeg) {
           owner.rig.leftLeg.rotation.x = 0;
           owner.rig.rightLeg.rotation.x = 0;
         }
+        spawn3DParticles(to, 0xffffff, 5, 0.06);
         resolve();
       }
     };

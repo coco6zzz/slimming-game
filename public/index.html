@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>瘦身大作戰：瘦瘦針與健康的博弈 v3.0（3D 精品微縮沙盤・生活主題互動版）</title>
+  <title>瘦身大作戰：瘦瘦針與健康的博弈 v3.5（繽紛派對 3D 微縮沙盤 × 動態演出強化版）</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script>tailwind.config = { darkMode: 'class' };</script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
@@ -13,6 +13,18 @@
 <body>
   <div id="canvas-container"></div>
   <div id="nameplates-layer"></div>
+  <canvas id="fx-canvas"></canvas>
+  <div id="screen-flash"></div>
+
+  <!-- 🎲 Cinematic 3D Dice Roll Showcase Overlay -->
+  <div id="dice-stage-overlay" class="hidden">
+    <div id="dice-stage-card" class="glass-panel rounded-3xl px-7 py-5 flex flex-col items-center gap-2.5 border-4 min-w-[230px] shadow-2xl" style="border-color:#10b981;">
+      <div id="dice-stage-who" class="text-xs sm:text-sm font-black text-sub">🎲 擲骰中…</div>
+      <div id="dice-stage-cube-wrap" class="my-1 flex items-center justify-center"></div>
+      <div id="dice-stage-num" class="text-3xl sm:text-4xl font-black text-emerald-600">…</div>
+      <div id="dice-stage-mod" class="hidden chip chip-warn text-xs px-3 py-1">加成說明</div>
+    </div>
+  </div>
 
   <svg id="hold-ring" viewBox="0 0 56 56">
     <circle id="hold-ring-circle" cx="28" cy="28" r="22"></circle>
@@ -54,7 +66,7 @@
     <div class="glass-panel rounded-2xl sm:rounded-3xl w-full max-w-2xl p-4 sm:p-6 my-auto max-h-[94dvh] overflow-y-auto">
       <div class="flex items-start justify-between gap-2.5 mb-3">
         <div class="min-w-0">
-          <span class="inline-block px-2.5 py-0.5 rounded-full bg-emerald-500 text-white text-[11px] font-black tracking-wider mb-1">v3.0 3D 精品建模升級・2～6 人線上互動桌遊</span>
+          <span class="inline-block px-2.5 py-0.5 rounded-full bg-emerald-500 text-white text-[11px] font-black tracking-wider mb-1">v3.5 繽紛派對色彩 × 全動畫演出升級版</span>
           <h1 class="text-xl sm:text-2xl md:text-3xl font-black text-main leading-tight">瘦身大作戰：瘦瘦針與健康的博弈</h1>
           <p class="text-[11px] sm:text-xs font-bold text-sub mt-0.5">24 格專屬微縮建築・可動 Q 版天賦造型・14 張生活陷害與飲控卡・最後 2 回雙寶箱</p>
         </div>
@@ -405,7 +417,9 @@
 
   <!-- ==================== EVENT CHOICE MODAL ==================== -->
   <div id="event-modal" class="hidden fixed inset-0 z-50 flex items-start sm:items-center justify-center p-2.5 sm:p-4 bg-slate-900/55 backdrop-blur-sm overflow-y-auto">
-    <div class="glass-panel rounded-2xl sm:rounded-3xl w-full max-w-3xl p-4 sm:p-6 my-auto max-h-[92dvh] overflow-y-auto">
+    <div id="ev-panel-card" class="glass-panel rounded-2xl sm:rounded-3xl w-full max-w-3xl my-auto max-h-[92dvh] overflow-y-auto overflow-x-hidden">
+      <div id="ev-header-bar" class="h-2.5 w-full bg-gradient-to-r from-emerald-500 to-teal-500"></div>
+      <div class="p-4 sm:p-6">
       <div class="flex items-center gap-3 sm:gap-4 mb-2">
         <div id="ev-icon" class="w-12 h-12 sm:w-16 sm:h-16 rounded-2xl sm:rounded-3xl bg-sub border bd-main flex items-center justify-center text-3xl sm:text-4xl shrink-0 shadow-inner">🎲</div>
         <div class="min-w-0 flex-1">
@@ -416,13 +430,14 @@
       </div>
       <div id="ev-watch-hint" class="hidden mt-2 px-3 py-1.5 rounded-xl bg-amber-100 text-amber-900 dark:bg-amber-900/40 dark:text-amber-200 text-xs font-black text-center"></div>
       <div id="ev-options" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-3 mt-3"></div>
+      </div>
     </div>
   </div>
 
   <!-- ==================== INTERACTIVE DICE CHECK MODAL ==================== -->
   <div id="dice-check-modal" class="hidden fixed inset-0 z-[58] flex items-center justify-center p-3 bg-slate-900/60 backdrop-blur-sm">
     <div class="glass-panel rounded-3xl w-full max-w-md p-5 text-center max-h-[92dvh] overflow-y-auto">
-      <div class="text-4xl mb-1.5">🎲</div>
+      <div id="dc-die-wrap" class="mx-auto my-2 flex items-center justify-center min-h-[86px]"></div>
       <h3 id="dc-title" class="text-lg sm:text-xl font-black text-main">意志力檢定</h3>
       <p id="dc-desc" class="text-xs sm:text-sm font-bold text-sub mt-1">擲出指定點數即可成功！</p>
       <div class="grid grid-cols-2 gap-2 my-3.5 text-xs">
@@ -442,7 +457,7 @@
       <div class="text-xs font-black text-purple-600 dark:text-purple-400">💉 醫療風險判定轉盤</div>
       <h3 id="rl-title" class="text-lg sm:text-xl font-black text-main mt-0.5">針劑副作用檢定</h3>
       <div class="relative mx-auto my-2.5 w-56 h-56 sm:w-64 sm:h-64 flex items-center justify-center">
-        <div class="absolute -top-2 left-1/2 -translate-x-1/2 z-10 text-3xl drop-shadow">🔻</div>
+        <div id="rl-pointer" class="absolute -top-2 left-1/2 -translate-x-1/2 z-10 text-3xl drop-shadow">🔻</div>
         <canvas id="roulette-canvas" width="256" height="256" class="w-full h-full rounded-full shadow-xl border-4 border-white dark:border-slate-700"></canvas>
       </div>
       <div id="rl-result" class="text-sm font-black text-sub min-h-[24px]">轉盤加速旋轉中…</div>
@@ -530,6 +545,7 @@
   <script src="./js/soundEngine.js"></script>
   <script src="./js/networkAdapter.js"></script>
   <script src="./js/eventsData.js"></script>
+  <script src="./js/fxOverlay.js"></script>
   <script src="./js/models3d.js"></script>
   <script src="./js/board3d.js"></script>
   <script src="./js/aiEngine.js"></script>

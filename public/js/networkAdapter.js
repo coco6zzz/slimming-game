@@ -500,6 +500,14 @@ const NetworkAdapter = (() => {
     if (fxType === 'die') {
       GameState.phase = 'ROLLING';
       await animate3DDie(payload.result, true);
+    } else if (fxType === 'diceStage') {
+      FXOverlay.playDiceStage(payload, true);
+    } else if (fxType === 'confetti') {
+      FXOverlay.burstConfetti(payload, true);
+    } else if (fxType === 'screenFlash') {
+      FXOverlay.flashScreen(payload.color, payload.durMs, true);
+    } else if (fxType === 'tilePulse') {
+      pulseTile(payload.tileId, payload.colorHex, true);
     } else if (fxType === 'hop') {
       const p = GameState.players[payload.playerId];
       if (!p || !tileCoords[payload.toTile]) return;

@@ -36,10 +36,10 @@ const Models3D = (() => {
       g.addColorStop(0.75, '#1e1b4b');
       g.addColorStop(1.0, '#1e293b');
     } else {
-      g.addColorStop(0.0, '#38bdf8');
-      g.addColorStop(0.42, '#7dd3fc');
-      g.addColorStop(0.72, '#e0f2fe');
-      g.addColorStop(1.0, '#fef9c3');
+      g.addColorStop(0.0, '#0284c7');
+      g.addColorStop(0.38, '#38bdf8');
+      g.addColorStop(0.70, '#7dd3fc');
+      g.addColorStop(1.0, '#fef08a');
     }
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, 512, 512);
@@ -59,8 +59,7 @@ const Models3D = (() => {
       ctx.beginPath(); ctx.arc(390, 114, 19, 0, Math.PI * 2); ctx.fill();
     }
     const tex = new THREE.CanvasTexture(c);
-    tex.encoding = THREE.sRGBEncoding;
-    return tex;
+        return tex;
   }
 
   /* ==================== 2. DIORAMA PARK ENVIRONMENT ==================== */
@@ -90,7 +89,7 @@ const Models3D = (() => {
       });
     } else {
       // Blossom sakura accent tree
-      [[0, 1.38, 0, 0.75, 0xf9a8d4], [-0.35, 1.22, 0.24, 0.5, 0xfbcfe8], [0.35, 1.26, -0.2, 0.52, 0xf472b6], [0, 1.78, 0, 0.5, 0xfce7f3]].forEach(([x, y, z, r, col]) => {
+      [[0, 1.38, 0, 0.75, 0xf472b6], [-0.35, 1.22, 0.24, 0.5, 0xf9a8d4], [0.35, 1.26, -0.2, 0.52, 0xec4899], [0, 1.78, 0, 0.5, 0xfbcfe8]].forEach(([x, y, z, r, col]) => {
         const puff = addShadow(new THREE.Mesh(new THREE.SphereGeometry(r, 12, 10), stdMat(col, 0.75)));
         puff.position.set(x, y, z);
         g.add(puff);
@@ -141,7 +140,7 @@ const Models3D = (() => {
     outerRim.position.y = 0.18;
     const innerWater = new THREE.Mesh(
       new THREE.CylinderGeometry(1.98, 1.98, 0.24, 24),
-      new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.15, metalness: 0.18, transparent: true, opacity: 0.88 })
+      new THREE.MeshStandardMaterial({ color: 0x06b6d4, roughness: 0.12, metalness: 0.22, transparent: true, opacity: 0.88 })
     );
     innerWater.position.y = 0.26;
     const pedestal = addShadow(new THREE.Mesh(new THREE.CylinderGeometry(0.95, 1.15, 0.55, 16), stone));
@@ -211,19 +210,79 @@ const Models3D = (() => {
     woodTop.position.y = -0.45;
     scene.add(woodBottom, woodTop);
 
-    // Manicured grass diorama turf + subtle inner stone path trim
-    const grass = addShadow(new THREE.Mesh(new THREE.BoxGeometry(26.8, 0.36, 20.8), stdMat(0x4ade80, 0.88)), false, true);
+    // Vibrant 2-Tone Checkered Lush Meadow Turf (Mario Party / Animal Crossing vibe!)
+    const gCan = document.createElement('canvas'); gCan.width = 512; gCan.height = 512;
+    const gCtx = gCan.getContext('2d');
+    const step = 64;
+    for (let r = 0; r < 8; r++) {
+      for (let c = 0; c < 8; c++) {
+        gCtx.fillStyle = (r + c) % 2 === 0 ? '#22c55e' : '#34d399';
+        gCtx.fillRect(c * step, r * step, step, step);
+      }
+    }
+    const grassTex = new THREE.CanvasTexture(gCan);
+    grassTex.wrapS = THREE.RepeatWrapping; grassTex.wrapT = THREE.RepeatWrapping;
+    grassTex.repeat.set(3, 2.5);
+    const grassSide = stdMat(0x16a34a, 0.8);
+    const grassTop  = new THREE.MeshStandardMaterial({ map: grassTex, roughness: 0.78 });
+    const grass = addShadow(new THREE.Mesh(
+      new THREE.BoxGeometry(26.8, 0.36, 20.8),
+      [grassSide, grassSide, grassTop, grassSide, grassSide, grassSide]
+    ), false, true);
     grass.position.y = -0.09;
     scene.add(grass);
+
+    // Joyful 3D Rainbow Arch spanning the sunny background!
+    const rainbowGroup = new THREE.Group();
+    const rbColors = [0xf43f5e, 0xf97316, 0xfacc15, 0x22c55e, 0x0ea5e9, 0xa855f7];
+    rbColors.forEach((col, i) => {
+      const arc = new THREE.Mesh(
+        new THREE.TorusGeometry(19.5 - i * 0.52, 0.25, 8, 48, Math.PI),
+        new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.82 })
+      );
+      rainbowGroup.add(arc);
+    });
+    rainbowGroup.position.set(0, -1.5, -24);
+    rainbowGroup.rotation.y = 0.08;
+    scene.add(rainbowGroup);
+
+    // Warm Glowing Sun Orb in the sky
+    const sunOrb = new THREE.Mesh(
+      new THREE.SphereGeometry(2.4, 18, 14),
+      new THREE.MeshBasicMaterial({ color: 0xfde047 })
+    );
+    sunOrb.position.set(20, 22, -26);
+    scene.add(sunOrb);
+
+    // Cheerful Colorful Party Pennant Bunting around the inner plaza
+    const buntingColors = [0xf43f5e, 0xfacc15, 0x38bdf8, 0xa855f7, 0x22c55e, 0xfb923c];
+    const flagGeo = new THREE.ConeGeometry(0.18, 0.32, 3);
+    const buntingPairs = [
+      [[-4.4, 0], [0, -4.3]], [[0, -4.3], [4.4, 0]],
+      [[4.4, 0], [0, 4.3]],   [[0, 4.3], [-4.4, 0]]
+    ];
+    buntingPairs.forEach(([a, b], pairIdx) => {
+      const count = 7;
+      for (let i = 1; i < count; i++) {
+        const t = i / count;
+        const fx = a[0] + (b[0] - a[0]) * t;
+        const fz = a[1] + (b[1] - a[1]) * t;
+        const sag = Math.sin(t * Math.PI) * 0.38;
+        const flag = new THREE.Mesh(flagGeo, stdMat(buntingColors[(i + pairIdx * 2) % buntingColors.length], 0.4));
+        flag.rotation.x = Math.PI;
+        flag.position.set(fx, 2.28 - sag, fz);
+        scene.add(flag);
+      }
+    });
 
     // Crisp 1024x1024 Central Wellness Park Plaza
     const plazaCanvas = document.createElement('canvas');
     plazaCanvas.width = 1024; plazaCanvas.height = 1024;
     const pctx = plazaCanvas.getContext('2d');
     const bgGrad = pctx.createRadialGradient(512, 512, 80, 512, 512, 560);
-    bgGrad.addColorStop(0, '#ecfdf5');
-    bgGrad.addColorStop(0.7, '#d1fae5');
-    bgGrad.addColorStop(1, '#a7f3d0');
+    bgGrad.addColorStop(0, '#fef9c3');
+    bgGrad.addColorStop(0.55, '#d9f99d');
+    bgGrad.addColorStop(1, '#86efac');
     pctx.fillStyle = bgGrad;
     pctx.fillRect(0, 0, 1024, 1024);
 
@@ -236,7 +295,7 @@ const Models3D = (() => {
     }
 
     // Jogging oval track
-    pctx.strokeStyle = '#fb923c'; pctx.lineWidth = 54;
+    pctx.strokeStyle = '#f97316'; pctx.lineWidth = 54;
     pctx.beginPath(); pctx.arc(512, 512, 395, 0, Math.PI * 2); pctx.stroke();
     pctx.strokeStyle = '#fed7aa'; pctx.lineWidth = 4;
     pctx.beginPath(); pctx.arc(512, 512, 422, 0, Math.PI * 2); pctx.stroke();
@@ -254,8 +313,7 @@ const Models3D = (() => {
     pctx.fillText('80% ➜ 10% 達標獲勝', 512, 795);
 
     const plazaTex = new THREE.CanvasTexture(plazaCanvas);
-    plazaTex.encoding = THREE.sRGBEncoding;
-    const plaza = addShadow(new THREE.Mesh(
+        const plaza = addShadow(new THREE.Mesh(
       new THREE.PlaneGeometry(15.6, 11.0),
       new THREE.MeshStandardMaterial({ map: plazaTex, roughness: 0.82 })
     ), false, true);
@@ -340,7 +398,7 @@ const Models3D = (() => {
       birds.push(b);
     });
 
-    return { skyDomeMesh, cloudGroups, plazaRingMesh, lampBulbs, ambientSparkles, fountain, birds };
+    return { skyDomeMesh, cloudGroups, plazaRingMesh, lampBulbs, ambientSparkles, fountain, birds, rainbowGroup, sunOrb };
   }
 
   /* ==================== 3. 24 UNIQUE MINIATURE TILE LANDMARKS ==================== */
@@ -354,8 +412,7 @@ const Models3D = (() => {
     ctx.fillStyle = '#ffffff'; ctx.font = '900 84px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillText('?', 64, 68);
     const tex = new THREE.CanvasTexture(c);
-    tex.encoding = THREE.sRGBEncoding;
-    return tex;
+        return tex;
   }
   let mysteryTex = null;
 
@@ -860,8 +917,7 @@ const Models3D = (() => {
         ctx.beginPath(); ctx.arc(px - 6, py - 6, n === 1 ? 8 : 6, 0, Math.PI * 2); ctx.fill();
       });
       const tex = new THREE.CanvasTexture(c);
-      tex.encoding = THREE.sRGBEncoding;
-      return new THREE.MeshStandardMaterial({ map: tex, roughness: 0.22, metalness: 0.08 });
+            return new THREE.MeshStandardMaterial({ map: tex, roughness: 0.22, metalness: 0.08 });
     });
     const m = addShadow(new THREE.Mesh(new THREE.BoxGeometry(1.38, 1.38, 1.38), mats));
     return m;
