@@ -177,8 +177,8 @@ const FATE_EVENTS = [
     desc: '看著起司瀑布忍不住點了外送…（健康度 ≥ 4 免疫）',
     effects: [{ text: '📈 +4% 肥胖 (健康≥4免疫)', tone: 'bad' }],
     action: async (p) => {
-      if (p.health >= 4) {
-        await showBroadcastBanner('🛡️', `【${p.name}】意志堅定直接滑走！`, '健康度 ≥ 4 免疫宵夜短影音', '#10b981');
+      if (p.health >= 4 || p.talent === 'zen') {
+        await showBroadcastBanner('🛡️', `【${p.name}】意志堅定直接滑走！`, p.talent === 'zen' ? '🧘 自律達人天賦免疫宵夜短影音' : '健康度 ≥ 4 免疫宵夜短影音', '#10b981');
         SoundFX.good(); await sleep(800);
       } else {
         await showBroadcastBanner('📱', `【${p.name}】被吃播洗腦點了宵夜！`, '+4% 肥胖', '#f43f5e');
@@ -271,10 +271,20 @@ const FATE_EVENTS = [
         action: async (p) => {
           const target = await selectTargetIn3D(p, '⚡ 脂肪轉移儀', '請在 3D 場上點選一名對手，將 5% 肥胖值轉移給他！');
           if (target) {
-            await showBroadcastBanner('⚡', `【${p.name}】啟動脂肪轉移儀！`, `將 5% 肥胖轉移給【${target.name}】！`, '#a855f7');
-            await spawnProjectileVFX(p, target, 0xa855f7);
-            await applyObesityChange(p, -5, '脂肪轉移出');
-            await applyObesityChange(target, 5, '遭轉移脂肪');
+            if (target.mirrorShield) {
+              target.mirrorShield = false;
+              SoundFX.mirror();
+              await showBroadcastBanner('🪞', `【${target.name}】熱量反彈鏡發動！`, `反彈【${p.name}】的脂肪轉移儀！攻擊者反吃 +5% 肥胖！`, '#a855f7');
+              await spawnProjectileVFX(p, target, 0xa855f7);
+              await spawnProjectileVFX(target, p, 0xc084fc);
+              triggerCameraShake(0.4);
+              await applyObesityChange(p, 5, '遭反彈脂肪轉移');
+            } else {
+              await showBroadcastBanner('⚡', `【${p.name}】啟動脂肪轉移儀！`, `將 5% 肥胖轉移給【${target.name}】！`, '#a855f7');
+              await spawnProjectileVFX(p, target, 0xa855f7);
+              await applyObesityChange(p, -5, '脂肪轉移出');
+              await applyObesityChange(target, 5, '遭轉移脂肪');
+            }
           }
         }
       },

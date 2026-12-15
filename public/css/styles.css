@@ -20,14 +20,25 @@ html.dark {
 }
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
+input, textarea { user-select: text; }
+
 html, body {
-  margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
-  font-family: 'Noto Sans TC', system-ui, sans-serif;
+  margin: 0; padding: 0; width: 100%; height: 100dvh; overflow: hidden;
+  font-family: 'Noto Sans TC', system-ui, -apple-system, sans-serif;
   color: var(--text-main); background: #bae6fd;
+  overscroll-behavior: none;
 }
 
 #canvas-container { position: fixed; inset: 0; z-index: 1; }
 #canvas-container canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+
+/* Safe-area padding for notched iPhones / Android gesture bars */
+#game-hud {
+  padding-top: max(8px, env(safe-area-inset-top));
+  padding-bottom: max(8px, env(safe-area-inset-bottom));
+  padding-left: max(8px, env(safe-area-inset-left));
+  padding-right: max(8px, env(safe-area-inset-right));
+}
 
 .glass-panel {
   background: var(--bg-panel);
@@ -53,13 +64,13 @@ html, body {
 }
 .btn-game:hover:not(:disabled) { transform: translateY(-2px); filter: brightness(1.04); }
 .btn-game:active:not(:disabled) { transform: translateY(1px) scale(0.97); }
-.btn-game:disabled { opacity: 0.48; cursor: not-allowed; filter: grayscale(0.4); }
+.btn-game:disabled { opacity: 0.46; cursor: not-allowed; filter: grayscale(0.4); }
 
 /* High-contrast Effect Chips */
 .chip {
-  display: inline-flex; align-items: center; justify-content: center; gap: 4px;
-  padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 800;
-  border: 1.5px solid transparent; line-height: 1.25;
+  display: inline-flex; align-items: center; justify-content: center; gap: 3px;
+  padding: 3px 8px; border-radius: 999px; font-size: 11px; font-weight: 800;
+  border: 1.5px solid transparent; line-height: 1.2; white-space: nowrap;
 }
 .chip-good { background: #dcfce7; color: #14532d; border-color: #4ade80; }
 .chip-bad  { background: #ffe4e6; color: #881337; border-color: #fb7185; }
@@ -75,22 +86,22 @@ html.dark .chip-purple { background: rgba(168,85,247,0.22); color: #d8b4fe; bord
 /* Upright Vertical Option Cards */
 .option-card {
   display: flex; flex-direction: column; align-items: center; text-align: center;
-  padding: 16px 14px; border-radius: 20px; border: 2px solid var(--border-main);
+  padding: 14px 12px; border-radius: 18px; border: 2px solid var(--border-main);
   background: var(--bg-card); transition: all 0.18s ease; cursor: pointer;
 }
 .option-card:hover:not(:disabled) {
   border-color: #10b981; transform: translateY(-3px);
   box-shadow: 0 12px 24px rgba(16, 185, 129, 0.18);
 }
-.option-card:disabled { opacity: 0.52; cursor: not-allowed; }
-.option-card .chip { width: 100%; border-radius: 10px; padding: 6px 8px; }
+.option-card:disabled { opacity: 0.5; cursor: not-allowed; }
+.option-card .chip { width: 100%; border-radius: 10px; padding: 5px 8px; white-space: normal; }
 
-/* 3D Projected Nameplates */
+/* 3D Projected Nameplates & Emote Bubbles */
 #nameplates-layer { position: fixed; inset: 0; z-index: 12; pointer-events: none; overflow: hidden; }
 .np-badge {
   position: absolute; transform: translate(-50%, -100%);
-  padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 900;
-  display: flex; align-items: center; gap: 5px; white-space: nowrap;
+  padding: 3px 8px; border-radius: 999px; font-size: 11px; font-weight: 900;
+  display: flex; align-items: center; gap: 4px; white-space: nowrap;
   background: rgba(15, 23, 42, 0.88); color: #ffffff;
   border: 2px solid #fff; box-shadow: 0 4px 12px rgba(0,0,0,0.3);
   transition: transform 0.12s ease;
@@ -105,6 +116,23 @@ html.dark .chip-purple { background: rgba(168,85,247,0.22); color: #d8b4fe; bord
   to   { transform: translate(-50%, -112%) scale(1.18); box-shadow: 0 0 18px 4px rgba(250,204,21,0.9); }
 }
 
+.emote-bubble {
+  position: absolute; transform: translate(-50%, -155%);
+  padding: 4px 10px; border-radius: 16px; font-size: 12px; font-weight: 900;
+  white-space: nowrap; background: #ffffff; color: #0f172a;
+  border: 2px solid #10b981; box-shadow: 0 6px 18px rgba(15, 23, 42, 0.25);
+  animation: emotePop 2.4s cubic-bezier(.22,1,.36,1) forwards;
+  z-index: 18;
+}
+html.dark .emote-bubble { background: #1e293b; color: #f8fafc; border-color: #34d399; }
+@keyframes emotePop {
+  0%   { opacity: 0; transform: translate(-50%, -120%) scale(0.6); }
+  12%  { opacity: 1; transform: translate(-50%, -175%) scale(1.08); }
+  22%  { opacity: 1; transform: translate(-50%, -170%) scale(1.0); }
+  82%  { opacity: 1; transform: translate(-50%, -185%) scale(1.0); }
+  100% { opacity: 0; transform: translate(-50%, -225%) scale(0.9); }
+}
+
 /* Hold-to-inspect radial progress */
 #hold-ring {
   position: fixed; z-index: 95; width: 56px; height: 56px;
@@ -117,16 +145,58 @@ html.dark .chip-purple { background: rgba(168,85,247,0.22); color: #d8b4fe; bord
 
 /* Broadcast Banner */
 #broadcast-banner {
-  position: fixed; top: 76px; left: 50%; transform: translate(-50%, -20px) scale(0.92);
+  position: fixed; top: 64px; left: 50%; transform: translate(-50%, -20px) scale(0.92);
   z-index: 55; pointer-events: none; opacity: 0;
   transition: all 0.28s cubic-bezier(.34,1.56,.64,1);
 }
 #broadcast-banner.show { opacity: 1; transform: translate(-50%, 0) scale(1); }
 
-::-webkit-scrollbar { width: 6px; height: 6px; }
+/* Timer urgent pulse */
+@keyframes timerUrgent {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.1); }
+}
+.timer-urgent { animation: timerUrgent 0.6s infinite; }
+
+/* Subtle hide scrollbar for compact horizontal card strips */
+.no-scrollbar::-webkit-scrollbar { display: none; }
+.no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+::-webkit-scrollbar { width: 5px; height: 5px; }
 ::-webkit-scrollbar-thumb { background: rgba(100,116,139,0.45); border-radius: 99px; }
 
+/* ==================== MOBILE PORTRAIT (< 640px) ==================== */
+@media (max-width: 639px) {
+  #broadcast-banner { top: 54px; }
+  #broadcast-card { padding: 10px 14px !important; gap: 10px !important; }
+  #bc-icon { font-size: 1.75rem !important; }
+  #bc-title { font-size: 0.9rem !important; }
+  #bc-sub { font-size: 0.72rem !important; }
+
+  #targeting-banner { top: 54px !important; }
+
+  /* Compact vertical spacing inside modals on narrow screens */
+  .option-card { padding: 10px 10px; border-radius: 14px; }
+  .np-badge { font-size: 10px; padding: 2px 6px; }
+}
+
+/* ==================== MOBILE LANDSCAPE (short height) ==================== */
 @media (max-height: 520px) and (orientation: landscape) {
-  #top-hud { padding: 4px 8px !important; }
-  #bottom-dock { padding: 6px 10px !important; }
+  #game-hud { padding: 4px 8px !important; }
+  #top-hud { gap: 4px !important; }
+  #broadcast-banner { top: 44px; }
+  #broadcast-card { padding: 7px 12px !important; }
+  #bottom-dock {
+    padding: 5px 10px !important;
+    flex-direction: row !important;
+    align-items: center !important;
+    gap: 8px !important;
+    border-radius: 18px !important;
+  }
+  #dock-avatar { width: 32px !important; height: 32px !important; font-size: 14px !important; border-radius: 10px !important; }
+  #dock-status { display: none !important; }
+  #btn-roll { padding: 7px 14px !important; font-size: 12px !important; }
+  #event-modal .glass-panel { padding: 12px !important; }
+  #ev-icon { width: 44px !important; height: 44px !important; font-size: 24px !important; }
+  #ev-options { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 8px !important; margin-top: 8px !important; }
+  .option-card { padding: 8px !important; }
 }

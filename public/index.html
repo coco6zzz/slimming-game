@@ -2,8 +2,8 @@
 <html lang="zh-Hant">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>瘦身大作戰：瘦瘦針與健康的博弈（線上多人對戰版）</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>瘦身大作戰：瘦瘦針與健康的博弈 v2.0（線上 3D 對戰全套升級版）</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script>tailwind.config = { darkMode: 'class' };</script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
@@ -19,49 +19,52 @@
   </svg>
 
   <!-- Live Broadcast Banner -->
-  <div id="broadcast-banner" class="w-[92vw] max-w-xl">
-    <div id="broadcast-card" class="glass-panel rounded-3xl px-5 py-3.5 flex items-center gap-4 border-2" style="border-color:#10b981;">
-      <div id="bc-icon" class="text-4xl md:text-5xl shrink-0">🎯</div>
+  <div id="broadcast-banner" class="w-[92vw] max-w-lg">
+    <div id="broadcast-card" class="glass-panel rounded-2xl sm:rounded-3xl px-4 py-3 flex items-center gap-3 border-2" style="border-color:#10b981;">
+      <div id="bc-icon" class="text-3xl sm:text-4xl shrink-0">🎯</div>
       <div class="min-w-0 flex-1">
-        <div id="bc-title" class="text-base md:text-xl font-black text-main leading-snug truncate">播報標題</div>
-        <div id="bc-sub" class="text-xs md:text-sm font-bold text-sub mt-0.5 leading-snug">具體效果說明</div>
+        <div id="bc-title" class="text-sm sm:text-lg font-black text-main leading-snug truncate">播報標題</div>
+        <div id="bc-sub" class="text-[11px] sm:text-sm font-bold text-sub mt-0.5 leading-snug">具體效果說明</div>
       </div>
     </div>
   </div>
 
   <!-- 3D Targeting Banner -->
-  <div id="targeting-banner" class="hidden fixed top-20 left-1/2 -translate-x-1/2 z-50 w-[92vw] max-w-lg">
-    <div class="glass-panel rounded-2xl px-4 py-3 border-2 border-rose-500 flex items-center justify-between gap-3">
+  <div id="targeting-banner" class="hidden fixed top-16 sm:top-20 left-1/2 -translate-x-1/2 z-50 w-[92vw] max-w-lg">
+    <div class="glass-panel rounded-2xl px-3.5 py-2.5 border-2 border-rose-500 flex items-center justify-between gap-2.5">
       <div class="min-w-0">
-        <div id="targeting-title" class="text-sm font-black text-rose-600 dark:text-rose-400">🎯 請在 3D 場上點選目標角色</div>
-        <div id="targeting-desc" class="text-xs font-bold text-sub mt-0.5">點擊發光角色或頭頂紅色名牌（同格重疊將開啟選擇盤）</div>
+        <div id="targeting-title" class="text-xs sm:text-sm font-black text-rose-600 dark:text-rose-400">🎯 請在 3D 場上點選目標角色</div>
+        <div id="targeting-desc" class="text-[11px] font-bold text-sub mt-0.5">點擊發光角色或頭頂紅色名牌（同格重疊將開啟選擇盤）</div>
       </div>
       <button id="targeting-cancel-btn" onclick="cancelTargeting()" class="btn-game shrink-0 px-3 py-1.5 rounded-xl bg-slate-200 dark:bg-slate-700 text-main text-xs font-black">取消</button>
     </div>
   </div>
 
   <!-- Overlap Picker Popover -->
-  <div id="overlap-picker" class="hidden fixed z-[65] glass-panel rounded-2xl p-3 border-2 border-amber-400 min-w-[210px]">
+  <div id="overlap-picker" class="hidden fixed z-[65] glass-panel rounded-2xl p-3 border-2 border-amber-400 min-w-[205px]">
     <div class="text-xs font-black text-amber-600 dark:text-amber-400 mb-2">👥 同格重疊角色，請選擇：</div>
     <div id="overlap-picker-list" class="flex flex-col gap-1.5"></div>
   </div>
 
-  <!-- ==================== SETUP LOBBY (PURE ONLINE / LOCAL BATTLE) ==================== -->
-  <div id="setup-modal" class="fixed inset-0 z-50 flex items-center justify-center p-3 bg-slate-900/45 backdrop-blur-md overflow-y-auto">
-    <div class="glass-panel rounded-3xl w-full max-w-2xl p-5 md:p-6 my-auto">
-      <div class="flex items-start justify-between gap-3 mb-4">
-        <div>
-          <span class="inline-block px-3 py-1 rounded-full bg-emerald-500 text-white text-xs font-black tracking-wider mb-1.5">3D 線上多人對戰版（2～6 人）</span>
-          <h1 class="text-2xl md:text-3xl font-black text-main leading-tight">瘦身大作戰：瘦瘦針與健康的博弈</h1>
-          <p class="text-xs md:text-sm font-bold text-sub mt-1">80% ➜ 10% 精準平衡・所有玩家同場 3D 即時對戰・8 大特色地塊</p>
+  <!-- Mobile Backdrop for Floating Drawers -->
+  <div id="drawer-backdrop" onclick="closeRightDrawer()" class="hidden fixed inset-0 z-30 bg-slate-900/35 lg:hidden"></div>
+
+  <!-- ==================== SETUP LOBBY (v2.0 PURE ONLINE / LOCAL BATTLE) ==================== -->
+  <div id="setup-modal" class="fixed inset-0 z-50 flex items-start sm:items-center justify-center p-2.5 sm:p-4 bg-slate-900/45 backdrop-blur-md overflow-y-auto">
+    <div class="glass-panel rounded-2xl sm:rounded-3xl w-full max-w-2xl p-4 sm:p-6 my-auto max-h-[94dvh] overflow-y-auto">
+      <div class="flex items-start justify-between gap-2.5 mb-3">
+        <div class="min-w-0">
+          <span class="inline-block px-2.5 py-0.5 rounded-full bg-emerald-500 text-white text-[11px] font-black tracking-wider mb-1">v2.0 全套升級・2～6 人 3D 線上對戰</span>
+          <h1 class="text-xl sm:text-2xl md:text-3xl font-black text-main leading-tight">瘦身大作戰：瘦瘦針與健康的博弈</h1>
+          <p class="text-[11px] sm:text-xs font-bold text-sub mt-0.5">天賦選角・雙人手動PK・最後2回雙寶箱・AI補位・13張互動神卡</p>
         </div>
-        <button onclick="openTutorialModal()" class="btn-game shrink-0 px-3.5 py-2 rounded-2xl bg-sky-500 text-white text-xs md:text-sm font-black shadow">📖 玩法教學</button>
+        <button onclick="openTutorialModal()" class="btn-game shrink-0 px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-xl sm:rounded-2xl bg-sky-500 text-white text-xs font-black shadow">📖 規則</button>
       </div>
 
       <!-- Mode Tabs -->
-      <div class="flex gap-1.5 bg-sub p-1.5 rounded-2xl border bd-main mb-4">
-        <button id="lobby-tab-online" onclick="switchLobbyTab('online')" class="flex-1 py-2 rounded-xl bg-emerald-500 text-white text-xs md:text-sm font-black shadow">🌐 線上多人對戰</button>
-        <button id="lobby-tab-local" onclick="switchLobbyTab('local')" class="flex-1 py-2 rounded-xl text-sub text-xs md:text-sm font-black">💻 單機輪流對戰</button>
+      <div class="flex gap-1.5 bg-sub p-1 rounded-2xl border bd-main mb-3">
+        <button id="lobby-tab-online" onclick="switchLobbyTab('online')" class="flex-1 py-2 rounded-xl bg-emerald-500 text-white text-xs sm:text-sm font-black shadow">🌐 線上多人對戰</button>
+        <button id="lobby-tab-local" onclick="switchLobbyTab('local')" class="flex-1 py-2 rounded-xl text-sub text-xs sm:text-sm font-black">💻 單機／人機對戰</button>
       </div>
 
       <!-- ========== TAB 1: ONLINE MULTIPLAYER ========== -->
@@ -71,19 +74,25 @@
 
         <!-- Step A: Create or Join -->
         <div id="online-entry-box" class="space-y-3">
-          <div class="glass-card rounded-2xl p-3.5">
-            <label class="text-xs font-black text-main">🏷️ 我的玩家暱稱</label>
-            <input id="online-nickname" type="text" maxlength="12" placeholder="輸入你的名字（例如：小明、第1組）"
-              class="mt-1.5 w-full px-3.5 py-2.5 rounded-xl bg-sub border bd-main text-sm font-black text-main focus:outline-none focus:border-emerald-500" />
+          <div class="glass-card rounded-2xl p-3 space-y-2.5">
+            <div>
+              <label class="text-xs font-black text-main">🏷️ 我的玩家暱稱</label>
+              <input id="online-nickname" type="text" maxlength="12" placeholder="輸入你的名字（如：小明、第1組）"
+                class="mt-1 w-full px-3 py-2 rounded-xl bg-sub border bd-main text-sm font-black text-main focus:outline-none focus:border-emerald-500" />
+            </div>
+            <div>
+              <div class="text-xs font-black text-main mb-1.5">🎭 選擇你的開局天賦（進房後也可更換）</div>
+              <div id="online-entry-talents" class="grid grid-cols-2 sm:grid-cols-4 gap-1.5"></div>
+            </div>
           </div>
 
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <!-- Create Room -->
-            <div class="glass-card rounded-2xl p-4 flex flex-col justify-between gap-3">
-              <div>
+            <div class="glass-card rounded-2xl p-3.5 flex flex-col justify-between gap-2.5">
+              <div class="space-y-2">
                 <div class="text-sm font-black text-emerald-600 dark:text-emerald-400">🏠 建立新房間</div>
-                <p class="text-[11px] font-bold text-mute mt-0.5">建立後你將自動以玩家 #1 加入，分享 4 碼房號或連結給朋友一起玩！</p>
-                <div class="flex items-center justify-between gap-2 mt-3 bg-sub border bd-main rounded-xl px-2.5 py-1.5">
+                <p class="text-[11px] font-bold text-mute">你會成為房主玩家 #1，建立後可邀請朋友或加入 AI 補位！</p>
+                <div class="flex items-center justify-between gap-2 bg-sub border bd-main rounded-xl px-2.5 py-1.5">
                   <span class="text-xs font-black text-main">⏱️ 回合數</span>
                   <div class="flex items-center gap-1.5">
                     <button onclick="adjustMaxRounds(-1)" class="btn-game w-6 h-6 rounded-lg glass-card font-black text-xs text-main">−</button>
@@ -98,12 +107,12 @@
             </div>
 
             <!-- Join Room -->
-            <div class="glass-card rounded-2xl p-4 flex flex-col justify-between gap-3">
+            <div class="glass-card rounded-2xl p-3.5 flex flex-col justify-between gap-2.5">
               <div>
                 <div class="text-sm font-black text-sky-600 dark:text-sky-400">🚪 加入朋友房間</div>
-                <p class="text-[11px] font-bold text-mute mt-0.5">輸入房主提供的 4 碼房號，立即進入等待大廳準備開戰！</p>
-                <input id="join-room-code" type="text" maxlength="6" placeholder="輸入 4 碼房號（如 4829）"
-                  class="mt-3 w-full px-3 py-2 rounded-xl bg-sub border bd-main text-base font-black tracking-widest text-center text-sky-600 dark:text-sky-400 focus:outline-none focus:border-sky-500" />
+                <p class="text-[11px] font-bold text-mute mt-0.5">輸入 4 碼房號立即加入大廳！</p>
+                <input id="join-room-code" type="text" maxlength="6" placeholder="輸入 4 碼房號"
+                  class="mt-2.5 w-full px-3 py-2 rounded-xl bg-sub border bd-main text-base font-black tracking-widest text-center text-sky-600 dark:text-sky-400 focus:outline-none focus:border-sky-500" />
               </div>
               <button onclick="NetworkAdapter.joinRoom()" class="btn-game w-full py-2.5 rounded-xl bg-gradient-to-r from-sky-500 to-indigo-500 text-white text-sm font-black shadow">
                 🚀 加入對戰房間
@@ -113,125 +122,180 @@
         </div>
 
         <!-- Step B: Waiting Room -->
-        <div id="online-waiting-box" class="hidden space-y-3">
-          <div class="glass-card rounded-2xl p-4 flex flex-col sm:flex-row items-center gap-4">
-            <img id="wait-qr-img" alt="邀請加入 QR Code" class="w-24 h-24 rounded-xl bg-white p-1.5 border bd-main shrink-0" />
-            <div class="flex-1 text-center sm:text-left space-y-1.5 min-w-0">
-              <div class="text-xs font-black text-mute">邀請朋友打開同一個網址並輸入房號，或直接掃碼加入</div>
-              <div class="text-2xl font-black text-emerald-600 dark:text-emerald-400 tracking-widest">房號：<span id="wait-room-code">----</span></div>
-              <div class="flex flex-wrap items-center justify-center sm:justify-start gap-2 pt-0.5">
+        <div id="online-waiting-box" class="hidden space-y-2.5">
+          <div class="glass-card rounded-2xl p-3.5 flex flex-col sm:flex-row items-center gap-3">
+            <img id="wait-qr-img" alt="邀請加入 QR Code" class="w-20 h-20 sm:w-24 sm:h-24 rounded-xl bg-white p-1 border bd-main shrink-0" />
+            <div class="flex-1 text-center sm:text-left space-y-1 min-w-0">
+              <div class="text-xl sm:text-2xl font-black text-emerald-600 dark:text-emerald-400 tracking-widest">房號：<span id="wait-room-code">----</span></div>
+              <div id="wait-rules-summary" class="text-[11px] font-black text-sub">8 回合・金幣關・限時 25 秒</div>
+              <div class="flex flex-wrap items-center justify-center sm:justify-start gap-1.5 pt-1">
                 <button id="btn-copy-link" onclick="NetworkAdapter.copyInviteLink()" class="btn-game px-3 py-1.5 rounded-xl bg-sky-500 text-white text-xs font-black shadow">📋 複製邀請連結</button>
                 <button onclick="NetworkAdapter.leaveRoom()" class="btn-game px-3 py-1.5 rounded-xl glass-card text-rose-600 dark:text-rose-400 text-xs font-black">🚪 離開房間</button>
               </div>
             </div>
           </div>
 
-          <div class="glass-card rounded-2xl p-4 space-y-2.5">
+          <!-- Players Roster -->
+          <div class="glass-card rounded-2xl p-3 space-y-2">
             <div class="flex items-center justify-between gap-2">
-              <span class="text-sm font-black text-main">👥 房間內玩家（2～6 人）</span>
+              <span class="text-xs sm:text-sm font-black text-main">👥 房間內玩家（2～6 人）</span>
               <span id="wait-player-count" class="chip chip-info">1 / 6 人</span>
             </div>
             <div id="wait-players-list" class="grid grid-cols-1 sm:grid-cols-2 gap-2"></div>
           </div>
 
-          <div id="wait-host-controls" class="space-y-2.5">
-            <div class="glass-card rounded-2xl p-3 flex items-center justify-between gap-2">
-              <span class="text-xs font-black text-main">⏱️ 總回合數（每 2 回合觸發全場突發事件）</span>
-              <div class="flex items-center gap-1.5">
-                <button onclick="adjustMaxRounds(-1)" class="btn-game w-7 h-7 rounded-lg glass-card font-black text-xs text-main">−</button>
-                <span id="wait-rounds-val" class="w-8 text-center font-black text-sm text-emerald-600 dark:text-emerald-400">8</span>
-                <button onclick="adjustMaxRounds(1)" class="btn-game w-7 h-7 rounded-lg glass-card font-black text-xs text-main">＋</button>
+          <!-- My Talent Switcher -->
+          <div class="glass-card rounded-2xl p-3 space-y-1.5">
+            <div class="text-xs font-black text-main">🎭 我的開局天賦（可隨時切換）</div>
+            <div id="wait-my-talent-grid" class="grid grid-cols-2 sm:grid-cols-4 gap-1.5"></div>
+          </div>
+
+          <!-- Host Controls (AI Bots + Settings + Start) -->
+          <div id="wait-host-controls" class="space-y-2">
+            <div class="glass-card rounded-2xl p-3 space-y-2">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <span class="text-xs font-black text-main">🤖 一鍵加入 AI 補位</span>
+                <div class="flex gap-1.5 flex-wrap">
+                  <button onclick="NetworkAdapter.addAIBot('gym')" class="btn-game px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300 text-[11px] font-black">+🏋️健身AI</button>
+                  <button onclick="NetworkAdapter.addAIBot('drug')" class="btn-game px-2.5 py-1 rounded-lg bg-purple-100 text-purple-800 dark:bg-purple-900/40 dark:text-purple-300 text-[11px] font-black">+💉賭徒AI</button>
+                  <button onclick="NetworkAdapter.addAIBot('hybrid')" class="btn-game px-2.5 py-1 rounded-lg bg-sky-100 text-sky-800 dark:bg-sky-900/40 dark:text-sky-300 text-[11px] font-black">+⚖️雙軌AI</button>
+                </div>
+              </div>
+              <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t bd-main">
+                <div class="flex items-center gap-1.5">
+                  <span class="text-xs font-black text-sub">回合</span>
+                  <button onclick="adjustMaxRounds(-1)" class="btn-game w-6 h-6 rounded-lg glass-card font-black text-xs text-main">−</button>
+                  <span id="wait-rounds-val" class="w-6 text-center font-black text-xs text-emerald-600 dark:text-emerald-400">8</span>
+                  <button onclick="adjustMaxRounds(1)" class="btn-game w-6 h-6 rounded-lg glass-card font-black text-xs text-main">＋</button>
+                </div>
+                <button id="wait-btn-eco" onclick="toggleEconomyMode()" class="eco-toggle-btn btn-game px-2.5 py-1 rounded-xl glass-card text-sub text-xs font-black">🪙 金幣：關</button>
+                <div class="flex items-center gap-1">
+                  <span class="text-[11px] font-black text-sub">限時</span>
+                  <button onclick="setTurnTimer(0)" data-tmr="0" class="wait-tmr-btn btn-game px-2 py-1 rounded-lg glass-card text-sub text-[11px] font-black">無限</button>
+                  <button onclick="setTurnTimer(20)" data-tmr="20" class="wait-tmr-btn btn-game px-2 py-1 rounded-lg glass-card text-sub text-[11px] font-black">20s</button>
+                  <button onclick="setTurnTimer(25)" data-tmr="25" class="wait-tmr-btn btn-game px-2 py-1 rounded-lg bg-emerald-500 text-white text-[11px] font-black">25s</button>
+                  <button onclick="setTurnTimer(30)" data-tmr="30" class="wait-tmr-btn btn-game px-2 py-1 rounded-lg glass-card text-sub text-[11px] font-black">30s</button>
+                </div>
               </div>
             </div>
-            <button id="btn-start-online" onclick="NetworkAdapter.startOnlineMatch()" disabled class="btn-game w-full py-3.5 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 text-white text-base md:text-lg font-black shadow-lg">
-              ⏳ 等待至少第 2 位玩家加入…
+
+            <button id="btn-start-online" onclick="NetworkAdapter.startOnlineMatch()" disabled class="btn-game w-full py-3 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 text-white text-base font-black shadow-lg">
+              ⏳ 等待第 2 位玩家加入…
             </button>
           </div>
 
-          <div id="wait-guest-notice" class="hidden glass-card rounded-2xl p-3.5 text-center text-sm font-black text-emerald-600 dark:text-emerald-400">
+          <div id="wait-guest-notice" class="hidden glass-card rounded-2xl p-3 text-center text-xs sm:text-sm font-black text-emerald-600 dark:text-emerald-400">
             ✅ 你已加入房間！等待房主按下「開始對戰」即可全員進入 3D 沙盤…
           </div>
         </div>
       </div>
 
-      <!-- ========== TAB 2: LOCAL PASS-AND-PLAY ========== -->
-      <div id="lobby-panel-local" class="hidden space-y-3">
-        <div class="glass-card rounded-2xl p-4">
-          <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
-            <span class="text-sm font-black text-main">👥 選擇參賽人數（2～6 人）</span>
-            <div class="flex gap-1.5 flex-wrap">
-              <button onclick="setTeamCount(2)" data-tc="2" class="tc-btn btn-game px-3 py-1.5 rounded-xl glass-card text-sub text-xs font-black">2 人</button>
-              <button onclick="setTeamCount(3)" data-tc="3" class="tc-btn btn-game px-3 py-1.5 rounded-xl glass-card text-sub text-xs font-black">3 人</button>
-              <button onclick="setTeamCount(4)" data-tc="4" class="tc-btn btn-game px-3 py-1.5 rounded-xl bg-emerald-500 text-white text-xs font-black">4 人</button>
-              <button onclick="setTeamCount(5)" data-tc="5" class="tc-btn btn-game px-3 py-1.5 rounded-xl glass-card text-sub text-xs font-black">5 人</button>
-              <button onclick="setTeamCount(6)" data-tc="6" class="tc-btn btn-game px-3 py-1.5 rounded-xl glass-card text-sub text-xs font-black">6 人</button>
+      <!-- ========== TAB 2: LOCAL PASS-AND-PLAY / VS AI ========== -->
+      <div id="lobby-panel-local" class="hidden space-y-2.5">
+        <div class="glass-card rounded-2xl p-3">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+            <span class="text-xs sm:text-sm font-black text-main">👥 參賽人數與 AI／天賦設定</span>
+            <div class="flex gap-1 flex-wrap">
+              <button onclick="setTeamCount(2)" data-tc="2" class="tc-btn btn-game px-2.5 py-1 rounded-xl glass-card text-sub text-xs font-black">2人</button>
+              <button onclick="setTeamCount(3)" data-tc="3" class="tc-btn btn-game px-2.5 py-1 rounded-xl glass-card text-sub text-xs font-black">3人</button>
+              <button onclick="setTeamCount(4)" data-tc="4" class="tc-btn btn-game px-2.5 py-1 rounded-xl bg-emerald-500 text-white text-xs font-black">4人</button>
+              <button onclick="setTeamCount(5)" data-tc="5" class="tc-btn btn-game px-2.5 py-1 rounded-xl glass-card text-sub text-xs font-black">5人</button>
+              <button onclick="setTeamCount(6)" data-tc="6" class="tc-btn btn-game px-2.5 py-1 rounded-xl glass-card text-sub text-xs font-black">6人</button>
             </div>
           </div>
-          <div id="setup-teams-list" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5"></div>
+          <div id="setup-teams-list" class="grid grid-cols-1 sm:grid-cols-2 gap-2"></div>
         </div>
 
-        <div class="glass-card rounded-2xl p-3.5 flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <div class="text-sm font-black text-main">⏱️ 自訂總回合數（4～20 回合）</div>
-            <div class="text-[11px] font-bold text-mute">全員動完算 1 回合；每滿 2 回合觸發隨機全場突發事件！</div>
+        <div class="glass-card rounded-2xl p-3 space-y-2">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="text-xs font-black text-main">⏱️ 總回合數（最後 2 回合雙寶箱！）</span>
+            <div class="flex items-center gap-1 flex-wrap">
+              <button onclick="setMaxRounds(6)" data-rc="6" class="rc-btn btn-game px-2 py-1 rounded-lg glass-card text-sub text-xs font-black">6回</button>
+              <button onclick="setMaxRounds(8)" data-rc="8" class="rc-btn btn-game px-2 py-1 rounded-lg bg-emerald-500 text-white text-xs font-black">8回</button>
+              <button onclick="setMaxRounds(10)" data-rc="10" class="rc-btn btn-game px-2 py-1 rounded-lg glass-card text-sub text-xs font-black">10回</button>
+              <button onclick="setMaxRounds(12)" data-rc="12" class="rc-btn btn-game px-2 py-1 rounded-lg glass-card text-sub text-xs font-black">12回</button>
+              <div class="flex items-center gap-1 bg-sub border bd-main rounded-lg px-1 py-0.5 ml-1">
+                <button onclick="adjustMaxRounds(-1)" class="btn-game w-5 h-5 rounded glass-card font-black text-xs text-main">−</button>
+                <span id="setup-rounds-display" class="w-6 text-center font-black text-xs text-emerald-600 dark:text-emerald-400">8</span>
+                <button onclick="adjustMaxRounds(1)" class="btn-game w-5 h-5 rounded glass-card font-black text-xs text-main">＋</button>
+              </div>
+            </div>
           </div>
-          <div class="flex items-center gap-1.5 flex-wrap">
-            <button onclick="setMaxRounds(6)" data-rc="6" class="rc-btn btn-game px-2.5 py-1.5 rounded-xl glass-card text-sub text-xs font-black">6回</button>
-            <button onclick="setMaxRounds(8)" data-rc="8" class="rc-btn btn-game px-2.5 py-1.5 rounded-xl bg-emerald-500 text-white text-xs font-black">8回</button>
-            <button onclick="setMaxRounds(10)" data-rc="10" class="rc-btn btn-game px-2.5 py-1.5 rounded-xl glass-card text-sub text-xs font-black">10回</button>
-            <button onclick="setMaxRounds(12)" data-rc="12" class="rc-btn btn-game px-2.5 py-1.5 rounded-xl glass-card text-sub text-xs font-black">12回</button>
-            <div class="flex items-center gap-1 bg-sub border bd-main rounded-xl px-1.5 py-1 ml-1">
-              <button onclick="adjustMaxRounds(-1)" class="btn-game w-6 h-6 rounded-lg glass-card font-black text-xs text-main">−</button>
-              <span id="setup-rounds-display" class="w-7 text-center font-black text-sm text-emerald-600 dark:text-emerald-400">8</span>
-              <button onclick="adjustMaxRounds(1)" class="btn-game w-6 h-6 rounded-lg glass-card font-black text-xs text-main">＋</button>
+          <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t bd-main">
+            <button onclick="toggleEconomyMode()" class="eco-toggle-btn btn-game px-3 py-1.5 rounded-xl glass-card text-sub text-xs font-black">🪙 金幣經濟：關</button>
+            <div class="flex items-center gap-1">
+              <span class="text-xs font-black text-sub">回合倒數：</span>
+              <button onclick="setTurnTimer(0)" data-tmr="0" class="tmr-btn btn-game px-2 py-1 rounded-xl glass-card text-sub text-xs font-black">無限</button>
+              <button onclick="setTurnTimer(20)" data-tmr="20" class="tmr-btn btn-game px-2 py-1 rounded-xl glass-card text-sub text-xs font-black">20s</button>
+              <button onclick="setTurnTimer(25)" data-tmr="25" class="tmr-btn btn-game px-2 py-1 rounded-xl bg-emerald-500 text-white text-xs font-black">25s</button>
+              <button onclick="setTurnTimer(30)" data-tmr="30" class="tmr-btn btn-game px-2 py-1 rounded-xl glass-card text-sub text-xs font-black">30s</button>
             </div>
           </div>
         </div>
 
-        <button onclick="startGameFromSetup()" class="btn-game w-full py-3.5 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 text-white text-base md:text-lg font-black shadow-lg">
-          🚀 開啟單機 3D 輪流對戰！
+        <button onclick="startGameFromSetup()" class="btn-game w-full py-3 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 text-white text-base font-black shadow-lg">
+          🚀 開啟單機／人機 3D 對戰！
         </button>
       </div>
     </div>
   </div>
 
-  <!-- ==================== GAME HUD ==================== -->
+  <!-- ==================== GAME HUD (RESPONSIVE DESKTOP + MOBILE PORTRAIT/LANDSCAPE) ==================== -->
   <div id="game-hud" class="hidden fixed inset-0 z-20 pointer-events-none flex flex-col justify-between p-2 md:p-3">
-    <div id="top-hud" class="flex items-center justify-between gap-2 pointer-events-auto">
-      <div class="glass-panel rounded-2xl px-3 py-1.5 flex items-center gap-2.5 min-w-0 flex-1 max-w-3xl">
-        <span id="net-mode-badge" class="px-2 py-0.5 rounded-lg bg-rose-500 text-white text-[10px] font-black tracking-wider shrink-0">LIVE・單機</span>
-        <div class="flex items-center gap-1.5 shrink-0">
-          <span class="text-xs md:text-sm font-black text-main">第 <b id="hud-round" class="text-emerald-600 dark:text-emerald-400">1</b>/<b id="hud-max-round">8</b> 回合</span>
-          <div id="hud-turn-dots" class="flex items-center gap-1"></div>
+    <!-- Top Bar: Guaranteed zero overflow even at 320px width! -->
+    <div id="top-hud" class="flex items-center justify-between gap-1.5 sm:gap-2 pointer-events-auto relative">
+      <div class="glass-panel rounded-xl sm:rounded-2xl px-2.5 py-1.5 flex items-center gap-1.5 sm:gap-2.5 min-w-0 flex-1 max-w-3xl">
+        <span id="net-mode-badge" class="px-1.5 sm:px-2 py-0.5 rounded-lg bg-emerald-500 text-white text-[10px] font-black tracking-wider shrink-0">單機</span>
+        <div class="flex items-center gap-1 sm:gap-1.5 shrink-0">
+          <span class="text-[11px] sm:text-sm font-black text-main whitespace-nowrap">R<b id="hud-round" class="text-emerald-600 dark:text-emerald-400">1</b>/<b id="hud-max-round">8</b></span>
+          <div id="hud-turn-dots" class="flex items-center gap-0.5 sm:gap-1"></div>
         </div>
-        <div class="hidden sm:block h-4 w-px bg-slate-300 dark:bg-slate-600 shrink-0"></div>
-        <div id="hud-ticker" class="hidden sm:block text-xs font-bold text-sub truncate flex-1">準備開始課堂對決…</div>
+        <span id="hud-timer" class="hidden px-2 py-0.5 rounded-lg bg-sky-500 text-white text-[11px] font-black shrink-0">⏱️25s</span>
+        <div class="hidden md:block h-4 w-px bg-slate-300 dark:bg-slate-600 shrink-0"></div>
+        <div id="hud-ticker" class="hidden md:block text-xs font-bold text-sub truncate flex-1">準備開始對決…</div>
       </div>
 
-      <div class="flex items-center gap-1.5 shrink-0">
-        <button id="btn-sound" onclick="toggleSound()" title="開關音效與音樂" class="glass-panel btn-game px-2.5 py-1.5 rounded-xl text-xs font-black text-main">🔊</button>
+      <!-- Desktop Full Action Buttons (>= 640px) -->
+      <div class="hidden sm:flex items-center gap-1.5 shrink-0">
+        <button id="btn-sound" onclick="toggleSound()" title="開關音效" class="sound-toggle-btn glass-panel btn-game px-2.5 py-1.5 rounded-xl text-xs font-black text-main">🔊</button>
         <button id="btn-cam-mode" onclick="toggleCameraMode()" class="glass-panel btn-game px-2.5 py-1.5 rounded-xl text-xs font-black text-main">🦅 上帝視角</button>
-        <button onclick="resetGodCamera()" title="重置鳥瞰全景" class="glass-panel btn-game px-2.5 py-1.5 rounded-xl text-xs font-black text-main">🔄</button>
-        <button id="btn-theme" onclick="toggleTheme()" class="glass-panel btn-game px-2.5 py-1.5 rounded-xl text-xs font-black text-main">☀️</button>
+        <button onclick="resetGodCamera()" title="重置鳥瞰" class="glass-panel btn-game px-2.5 py-1.5 rounded-xl text-xs font-black text-main">🔄</button>
+        <button id="btn-theme" onclick="toggleTheme()" title="切換亮暗主題" class="theme-toggle-btn glass-panel btn-game px-2.5 py-1.5 rounded-xl text-xs font-black text-main">☀️</button>
         <button onclick="openTutorialModal()" class="glass-panel btn-game px-2.5 py-1.5 rounded-xl text-xs font-black text-sky-600 dark:text-sky-400">📖 規則</button>
-        <button id="btn-dev-drawer" onclick="toggleDevDrawer()" class="glass-panel btn-game px-2.5 py-1.5 rounded-xl text-xs font-black text-amber-600 dark:text-amber-400">🛠️ 除錯</button>
+        <button onclick="toggleDevDrawer()" class="dev-drawer-btn glass-panel btn-game px-2.5 py-1.5 rounded-xl text-xs font-black text-amber-600 dark:text-amber-400">🛠️ 除錯</button>
         <button onclick="toggleRightDrawer()" class="lg:hidden glass-panel btn-game px-2.5 py-1.5 rounded-xl text-xs font-black text-emerald-600 dark:text-emerald-400">📊 排行</button>
+      </div>
+
+      <!-- Mobile Compact Controls (< 640px): Only 3 compact buttons so top bar NEVER overflows! -->
+      <div class="flex sm:hidden items-center gap-1 shrink-0">
+        <button onclick="toggleCameraMode()" title="切換視角" class="glass-panel btn-game px-2 py-1.5 rounded-xl text-xs font-black text-main">🎥</button>
+        <button onclick="toggleRightDrawer()" title="排行與紀錄" class="glass-panel btn-game px-2 py-1.5 rounded-xl text-xs font-black text-emerald-600 dark:text-emerald-400">📊</button>
+        <button onclick="toggleMobileMenu()" title="更多設定" class="glass-panel btn-game px-2 py-1.5 rounded-xl text-xs font-black text-main">⚙️</button>
+      </div>
+
+      <!-- Mobile Settings Popover Menu -->
+      <div id="mobile-menu-popover" class="hidden sm:hidden absolute top-11 right-0 z-50 glass-panel rounded-2xl p-2 flex flex-col gap-1.5 min-w-[148px]">
+        <button onclick="toggleSound(); closeMobileMenu()" class="btn-game w-full px-3 py-1.5 rounded-xl glass-card text-xs font-black text-main flex items-center justify-between"><span>音效／音樂</span><span class="sound-toggle-btn">🔊</span></button>
+        <button onclick="toggleTheme(); closeMobileMenu()" class="btn-game w-full px-3 py-1.5 rounded-xl glass-card text-xs font-black text-main flex items-center justify-between"><span>亮／暗主題</span><span class="theme-toggle-btn">☀️</span></button>
+        <button onclick="resetGodCamera(); closeMobileMenu()" class="btn-game w-full px-3 py-1.5 rounded-xl glass-card text-xs font-black text-main flex items-center justify-between"><span>重置鏡頭</span><span>🔄</span></button>
+        <button onclick="openTutorialModal()" class="btn-game w-full px-3 py-1.5 rounded-xl glass-card text-xs font-black text-sky-600 dark:text-sky-400 flex items-center justify-between"><span>玩法規則</span><span>📖</span></button>
+        <button onclick="toggleDevDrawer()" class="dev-drawer-btn btn-game w-full px-3 py-1.5 rounded-xl glass-card text-xs font-black text-amber-600 dark:text-amber-400 flex items-center justify-between"><span>除錯面板</span><span>🛠️</span></button>
       </div>
     </div>
 
     <!-- Free Camera Toolbar -->
-    <div id="freecam-bar" class="hidden pointer-events-auto self-start mt-1.5 glass-panel rounded-2xl px-2.5 py-1.5 flex items-center gap-1.5 flex-wrap text-xs">
+    <div id="freecam-bar" class="hidden pointer-events-auto self-start mt-1 glass-panel rounded-2xl px-2.5 py-1 flex items-center gap-1.5 flex-wrap text-xs">
       <span class="font-black text-emerald-600 dark:text-emerald-400">🆓 自由視角</span>
-      <button id="btn-freecam-drag" onclick="toggleFreeCamDragMode()" class="btn-game px-2.5 py-1 rounded-xl bg-emerald-500 text-white font-black">🖐️ 單指平移</button>
+      <button id="btn-freecam-drag" onclick="toggleFreeCamDragMode()" class="btn-game px-2 py-1 rounded-xl bg-emerald-500 text-white font-black">🖐️ 單指平移</button>
       <button onclick="zoomCameraBy(-4)" class="btn-game px-2 py-1 rounded-xl glass-card text-main font-black">＋</button>
       <button onclick="zoomCameraBy(4)" class="btn-game px-2 py-1 rounded-xl glass-card text-main font-black">－</button>
-      <button onclick="resetGodCamera()" class="btn-game px-2 py-1 rounded-xl glass-card text-main font-black">🎯 歸位</button>
-      <span class="hidden sm:inline text-[11px] font-bold text-mute pl-1">雙指縮放平移・右鍵旋轉/平移・WASD 滑動</span>
+      <button onclick="resetGodCamera()" class="btn-game px-2 py-1 rounded-xl glass-card text-main font-black">🎯</button>
     </div>
 
-    <div class="flex-1 flex items-start justify-between gap-2 my-2 min-h-0 relative">
-      <!-- Developer Debug Drawer -->
-      <div id="dev-drawer" class="hidden pointer-events-auto glass-panel rounded-3xl w-72 max-h-full overflow-y-auto p-3 text-xs space-y-2.5">
+    <!-- Middle Layer: Floating Drawers (Never squashes center 3D board!) -->
+    <div class="flex-1 flex items-start justify-between gap-2 my-1.5 min-h-0 relative">
+      <!-- Developer Debug Drawer (Single-player only) -->
+      <div id="dev-drawer" class="hidden pointer-events-auto fixed lg:static top-14 left-2 bottom-28 lg:bottom-auto z-40 glass-panel rounded-3xl w-[84vw] max-w-[290px] lg:w-72 lg:max-h-full overflow-y-auto p-3 text-xs space-y-2.5">
         <div class="flex items-center justify-between border-b bd-main pb-2">
           <span class="font-black text-amber-600 dark:text-amber-400">🛠️ 開發者除錯模式</span>
           <button onclick="toggleDevDrawer()" class="btn-game px-2 py-0.5 rounded-lg bg-sub font-black text-main">✕</button>
@@ -249,7 +313,7 @@
           </div>
         </div>
         <div class="glass-card p-2.5 rounded-2xl space-y-1.5">
-          <div class="font-black text-sub">⚡ 當前玩家數值 & P0 狀態測試</div>
+          <div class="font-black text-sub">⚡ 當前玩家數值 & 機制測試</div>
           <div class="grid grid-cols-3 gap-1 text-[11px] text-white">
             <button onclick="devModPlayer('obesity', -10)" class="btn-game py-1 rounded bg-emerald-600 font-bold">-10%肥</button>
             <button onclick="devModPlayer('obesity', 10)" class="btn-game py-1 rounded bg-rose-600 font-bold">+10%肥</button>
@@ -259,12 +323,12 @@
             <button onclick="devTestRoulette()" class="btn-game py-1 rounded bg-purple-600 font-bold">🎡轉盤</button>
           </div>
           <div class="grid grid-cols-2 gap-1 text-[10px] text-white">
-            <button onclick="devTestOverlapSelect()" class="btn-game py-1 rounded bg-rose-600 font-bold">👥 測同格重疊選角</button>
-            <button onclick="devJumpToLastPlayer()" class="btn-game py-1 rounded bg-teal-600 font-bold">⏩ 跳至末位玩家</button>
-            <button onclick="devTriggerGlobalEvent()" class="btn-game py-1 rounded bg-orange-600 font-bold">🌍 測全場突發事件</button>
-            <button onclick="devTestPK()" class="btn-game py-1 rounded bg-red-600 font-bold">⚔️ 測同格 PK 對決</button>
-            <button onclick="devApplyWeakness()" class="btn-game py-1 rounded bg-pink-600 font-bold">🤮 測虛弱限步狀態</button>
-            <button onclick="devRespawnChest()" class="btn-game py-1 rounded bg-amber-600 font-bold">🎁 刷新黃金寶箱</button>
+            <button onclick="devTestOverlapSelect()" class="btn-game py-1 rounded bg-rose-600 font-bold">👥 測重疊選角</button>
+            <button onclick="devJumpToLastPlayer()" class="btn-game py-1 rounded bg-teal-600 font-bold">⏩ 跳末位玩家</button>
+            <button onclick="devTriggerGlobalEvent()" class="btn-game py-1 rounded bg-orange-600 font-bold">🌍 測全場事件</button>
+            <button onclick="devTestPK()" class="btn-game py-1 rounded bg-red-600 font-bold">⚔️ 測手動PK</button>
+            <button onclick="devApplyWeakness()" class="btn-game py-1 rounded bg-pink-600 font-bold">🤮 測虛弱狀態</button>
+            <button onclick="devRespawnChest()" class="btn-game py-1 rounded bg-amber-600 font-bold">🎁 生雙黃金箱</button>
           </div>
           <button onclick="devClearStatuses()" class="btn-game w-full py-1 rounded glass-card text-emerald-600 dark:text-emerald-400 font-black">🧹 清除所有異常與狀態</button>
         </div>
@@ -277,7 +341,7 @@
           <div id="dev-fates-grid" class="grid grid-cols-2 gap-1"></div>
         </div>
         <div class="glass-card p-2.5 rounded-2xl">
-          <div class="font-black text-sub mb-1.5">🃏 塞入 10 種道具卡</div>
+          <div class="font-black text-sub mb-1.5">🃏 塞入 13 種道具卡</div>
           <div id="dev-cards-list" class="space-y-1"></div>
         </div>
         <div class="glass-card p-2.5 rounded-2xl">
@@ -288,73 +352,119 @@
 
       <div class="flex-1"></div>
 
-      <!-- Right Leaderboard Drawer -->
-      <div id="right-drawer" class="hidden lg:flex pointer-events-auto glass-panel rounded-3xl w-72 xl:w-80 max-h-full flex-col overflow-hidden">
-        <div class="flex items-center justify-between p-2.5 border-b bd-main">
+      <!-- Right Leaderboard Drawer: Floating overlay on mobile, persistent sidebar on lg+ desktop -->
+      <div id="right-drawer" class="hidden lg:flex pointer-events-auto fixed lg:static top-14 right-2 bottom-32 lg:bottom-auto z-40 glass-panel rounded-2xl lg:rounded-3xl w-[82vw] max-w-[300px] lg:w-72 xl:w-80 lg:max-h-full flex-col overflow-hidden">
+        <div class="flex items-center justify-between p-2 border-b bd-main">
           <div class="flex gap-1 bg-sub p-1 rounded-xl flex-1">
             <button id="tab-rank" onclick="switchRightTab('rank')" class="flex-1 py-1 rounded-lg bg-emerald-500 text-white text-xs font-black">🏆 戰況排行</button>
             <button id="tab-log" onclick="switchRightTab('log')" class="flex-1 py-1 rounded-lg text-sub text-xs font-black">📜 即時紀錄</button>
           </div>
-          <button onclick="toggleRightDrawer()" class="lg:hidden ml-2 btn-game px-2 py-1 rounded-lg bg-sub text-xs font-black text-main">✕</button>
+          <button onclick="closeRightDrawer()" class="lg:hidden ml-2 btn-game px-2 py-1 rounded-lg bg-sub text-xs font-black text-main">✕</button>
         </div>
         <div id="panel-rank" class="p-2.5 space-y-2 overflow-y-auto flex-1"></div>
         <div id="panel-log" class="hidden p-2.5 space-y-1.5 overflow-y-auto flex-1 text-xs"></div>
       </div>
     </div>
 
-    <!-- Bottom Action Dock -->
-    <div id="bottom-dock" class="pointer-events-auto glass-panel rounded-3xl px-3.5 py-2.5 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-2.5">
-      <div class="flex items-center gap-3 min-w-0">
-        <div id="dock-avatar" class="w-11 h-11 rounded-2xl flex items-center justify-center text-white text-xl font-black shrink-0 shadow">1</div>
-        <div class="min-w-0 flex-1">
-          <div class="flex items-center gap-2 flex-wrap">
-            <span id="dock-name" class="text-sm md:text-base font-black text-main truncate">第 1 組</span>
-            <span id="dock-obesity" class="chip chip-bad">80%</span>
-            <span id="dock-health" class="chip chip-good">❤️ 0/5</span>
+    <!-- Floating Quick Emote Popover (Positioned right above Bottom Dock) -->
+    <div id="emote-popover" class="hidden pointer-events-auto self-end mb-1.5 glass-panel rounded-2xl p-2 max-w-[94vw]">
+      <div id="emote-grid" class="flex flex-wrap gap-1.5 justify-end"></div>
+    </div>
+
+    <!-- Bottom Action Dock: Clean 2-row on Mobile Portrait, Single-row on Desktop & Mobile Landscape -->
+    <div id="bottom-dock" class="pointer-events-auto glass-panel rounded-2xl sm:rounded-3xl px-2.5 py-2 sm:px-3.5 sm:py-2.5 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-2">
+      <!-- Row 1 (Mobile) / Left (Desktop): Avatar + Compact Stats + Mobile Action Buttons -->
+      <div class="flex items-center justify-between gap-2 min-w-0 md:flex-initial">
+        <div class="flex items-center gap-2 sm:gap-2.5 min-w-0 flex-1">
+          <div id="dock-avatar" class="w-9 h-9 sm:w-11 sm:h-11 rounded-xl sm:rounded-2xl flex items-center justify-center text-white text-lg sm:text-xl font-black shrink-0 shadow">🏋️</div>
+          <div class="min-w-0 flex-1">
+            <div class="flex items-center gap-1 sm:gap-1.5 flex-wrap">
+              <span id="dock-name" class="text-xs sm:text-sm font-black text-main truncate max-w-[96px] sm:max-w-[140px]">玩家 1</span>
+              <span id="dock-obesity" class="chip chip-bad">80%</span>
+              <span id="dock-health" class="chip chip-good">❤️0/5</span>
+              <span id="dock-coins" class="hidden chip chip-warn">🪙10</span>
+            </div>
+            <div id="dock-status" class="flex items-center gap-1 overflow-x-auto no-scrollbar mt-0.5 text-[10px] sm:text-[11px] font-bold text-mute">長按地塊或手牌看詳情</div>
           </div>
-          <div id="dock-status" class="flex items-center gap-1 flex-wrap mt-1 text-[11px] font-bold text-mute">輪到行動・長按地塊或道具可查看詳情</div>
         </div>
       </div>
 
-      <div id="dock-cards" class="flex items-center gap-2 overflow-x-auto py-0.5"></div>
-
-      <div class="flex items-center gap-2 shrink-0">
-        <button id="btn-double-step" onclick="toggleDoubleStep()" class="hidden btn-game px-3 py-2.5 rounded-2xl bg-amber-500 text-white text-xs font-black shadow">⚡ 步數×2</button>
-        <button id="btn-roll" onclick="handleRollClick()" class="btn-game flex-1 md:flex-none px-6 py-2.5 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 text-white text-sm md:text-base font-black shadow-lg">
-          🎲 擲骰子
-        </button>
+      <!-- Row 2 (Mobile) / Center+Right (Desktop): Swipeable Cards + Emote + Roll -->
+      <div class="flex items-center justify-between gap-2 min-w-0 flex-1">
+        <div id="dock-cards" class="flex items-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar py-0.5 flex-1 min-w-0"></div>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button onclick="toggleEmoteDrawer()" title="發送快捷表情" class="btn-game w-9 h-9 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl glass-card text-base sm:text-lg flex items-center justify-center shrink-0">💬</button>
+          <button id="btn-double-step" onclick="toggleDoubleStep()" class="hidden btn-game px-2.5 py-2 sm:py-2.5 rounded-xl sm:rounded-2xl bg-amber-500 text-white text-xs font-black shadow shrink-0">⚡×2</button>
+          <button id="btn-roll" onclick="handleRollClick()" class="btn-game px-3.5 sm:px-5 py-2 sm:py-2.5 rounded-xl sm:rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 text-white text-xs sm:text-sm font-black shadow-lg whitespace-nowrap shrink-0">
+            🎲 擲骰子
+          </button>
+        </div>
       </div>
     </div>
   </div>
 
   <!-- ==================== EVENT CHOICE MODAL ==================== -->
-  <div id="event-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-3 bg-slate-900/55 backdrop-blur-sm overflow-y-auto">
-    <div class="glass-panel rounded-3xl w-full max-w-3xl p-5 md:p-6 my-auto">
-      <div class="flex items-center gap-4 mb-3">
-        <div id="ev-icon" class="w-16 h-16 md:w-20 md:h-20 rounded-3xl bg-sub border bd-main flex items-center justify-center text-4xl md:text-5xl shrink-0 shadow-inner">🎲</div>
+  <div id="event-modal" class="hidden fixed inset-0 z-50 flex items-start sm:items-center justify-center p-2.5 sm:p-4 bg-slate-900/55 backdrop-blur-sm overflow-y-auto">
+    <div class="glass-panel rounded-2xl sm:rounded-3xl w-full max-w-3xl p-4 sm:p-6 my-auto max-h-[92dvh] overflow-y-auto">
+      <div class="flex items-center gap-3 sm:gap-4 mb-2">
+        <div id="ev-icon" class="w-12 h-12 sm:w-16 sm:h-16 rounded-2xl sm:rounded-3xl bg-sub border bd-main flex items-center justify-center text-3xl sm:text-4xl shrink-0 shadow-inner">🎲</div>
         <div class="min-w-0 flex-1">
-          <div id="ev-badge" class="text-xs font-black text-emerald-600 dark:text-emerald-400 tracking-wide">事件類型</div>
-          <h2 id="ev-title" class="text-xl md:text-2xl font-black text-main leading-tight mt-0.5">事件標題</h2>
-          <p id="ev-desc" class="text-xs md:text-sm font-bold text-sub mt-1 leading-snug">事件描述</p>
+          <div id="ev-badge" class="text-[11px] sm:text-xs font-black text-emerald-600 dark:text-emerald-400 tracking-wide">事件類型</div>
+          <h2 id="ev-title" class="text-lg sm:text-2xl font-black text-main leading-tight mt-0.5">事件標題</h2>
+          <p id="ev-desc" class="text-xs sm:text-sm font-bold text-sub mt-0.5 leading-snug">事件描述</p>
         </div>
       </div>
-      <div id="ev-watch-hint" class="hidden mt-2 px-3 py-2 rounded-xl bg-amber-100 text-amber-900 dark:bg-amber-900/40 dark:text-amber-200 text-xs font-black text-center"></div>
-      <div id="ev-options" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 mt-4"></div>
+      <div id="ev-watch-hint" class="hidden mt-2 px-3 py-1.5 rounded-xl bg-amber-100 text-amber-900 dark:bg-amber-900/40 dark:text-amber-200 text-xs font-black text-center"></div>
+      <div id="ev-options" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-3 mt-3"></div>
+    </div>
+  </div>
+
+  <!-- ==================== INTERACTIVE 2-PLAYER MANUAL PK MODAL ==================== -->
+  <div id="pk-modal" class="hidden fixed inset-0 z-[58] flex items-center justify-center p-3 bg-slate-900/65 backdrop-blur-sm">
+    <div class="glass-panel rounded-3xl w-full max-w-md p-5 text-center border-2 border-rose-500 max-h-[92dvh] overflow-y-auto">
+      <div class="text-xs font-black text-rose-600 dark:text-rose-400 tracking-wider">⚔️ 同格狹路相逢・手動拚骰 PK</div>
+      <div id="pk-status" class="text-sm sm:text-base font-black text-main mt-1">由進攻方先擲骰！</div>
+
+      <div class="grid grid-cols-2 gap-2.5 my-4">
+        <div class="glass-card rounded-2xl p-3 space-y-1">
+          <div class="text-[10px] font-black text-rose-500">⚔️ 進攻方</div>
+          <div class="flex items-center justify-center gap-1.5">
+            <span id="pk-c-dot" class="w-3 h-3 rounded-full bg-rose-500"></span>
+            <span id="pk-c-name" class="text-xs sm:text-sm font-black text-main truncate">玩家 1</span>
+          </div>
+          <div id="pk-c-bonus" class="text-[11px] font-bold text-emerald-600 dark:text-emerald-400">❤️0 (+0點)</div>
+          <div id="pk-c-score" class="text-base sm:text-lg font-black text-main pt-1">待擲骰</div>
+        </div>
+        <div class="glass-card rounded-2xl p-3 space-y-1">
+          <div class="text-[10px] font-black text-sky-500">🛡️ 防守方</div>
+          <div class="flex items-center justify-center gap-1.5">
+            <span id="pk-d-dot" class="w-3 h-3 rounded-full bg-sky-500"></span>
+            <span id="pk-d-name" class="text-xs sm:text-sm font-black text-main truncate">玩家 2</span>
+          </div>
+          <div id="pk-d-bonus" class="text-[11px] font-bold text-emerald-600 dark:text-emerald-400">❤️0 (+0點)</div>
+          <div id="pk-d-score" class="text-base sm:text-lg font-black text-main pt-1">待擲骰</div>
+        </div>
+      </div>
+
+      <p class="text-[11px] font-bold text-sub mb-3">贏家 -4% 肥胖並搶 1 張卡（無卡再 -2%）｜輸家氣到 +4%</p>
+      <button id="pk-roll-btn" class="btn-game w-full py-3.5 rounded-2xl bg-gradient-to-r from-rose-500 to-orange-500 text-white text-sm sm:text-base font-black shadow-lg">
+        🎲 點擊擲骰！
+      </button>
     </div>
   </div>
 
   <!-- ==================== INTERACTIVE DICE CHECK MODAL ==================== -->
   <div id="dice-check-modal" class="hidden fixed inset-0 z-[58] flex items-center justify-center p-3 bg-slate-900/60 backdrop-blur-sm">
-    <div class="glass-panel rounded-3xl w-full max-w-md p-6 text-center">
-      <div class="text-5xl mb-2">🎲</div>
-      <h3 id="dc-title" class="text-xl font-black text-main">意志力檢定</h3>
-      <p id="dc-desc" class="text-sm font-bold text-sub mt-1">擲出指定點數即可成功！</p>
-      <div class="grid grid-cols-2 gap-2 my-4 text-xs">
-        <div class="chip chip-good py-2 rounded-xl flex-col"><span class="text-[10px] opacity-80">成功結果</span><span id="dc-suc">成功</span></div>
-        <div class="chip chip-bad py-2 rounded-xl flex-col"><span class="text-[10px] opacity-80">失敗結果</span><span id="dc-fail">失敗</span></div>
+    <div class="glass-panel rounded-3xl w-full max-w-md p-5 text-center max-h-[92dvh] overflow-y-auto">
+      <div class="text-4xl mb-1.5">🎲</div>
+      <h3 id="dc-title" class="text-lg sm:text-xl font-black text-main">意志力檢定</h3>
+      <p id="dc-desc" class="text-xs sm:text-sm font-bold text-sub mt-1">擲出指定點數即可成功！</p>
+      <div class="grid grid-cols-2 gap-2 my-3.5 text-xs">
+        <div class="chip chip-good py-2 rounded-xl flex-col whitespace-normal"><span class="text-[10px] opacity-80">成功結果</span><span id="dc-suc">成功</span></div>
+        <div class="chip chip-bad py-2 rounded-xl flex-col whitespace-normal"><span class="text-[10px] opacity-80">失敗結果</span><span id="dc-fail">失敗</span></div>
       </div>
-      <div id="dc-result-box" class="hidden my-3 p-3 rounded-2xl font-black text-base"></div>
-      <button id="dc-roll-btn" class="btn-game w-full py-3.5 rounded-2xl bg-gradient-to-r from-sky-500 to-indigo-500 text-white text-base font-black shadow-lg">
+      <div id="dc-result-box" class="hidden my-2.5 p-2.5 rounded-2xl font-black text-sm sm:text-base"></div>
+      <button id="dc-roll-btn" class="btn-game w-full py-3 rounded-2xl bg-gradient-to-r from-sky-500 to-indigo-500 text-white text-sm sm:text-base font-black shadow-lg">
         🎲 點擊擲骰判定！
       </button>
     </div>
@@ -362,12 +472,12 @@
 
   <!-- ==================== SIDE-EFFECT ROULETTE MODAL ==================== -->
   <div id="roulette-modal" class="hidden fixed inset-0 z-[58] flex items-center justify-center p-3 bg-slate-900/65 backdrop-blur-sm">
-    <div class="glass-panel rounded-3xl w-full max-w-md p-5 text-center">
+    <div class="glass-panel rounded-3xl w-full max-w-md p-4 sm:p-5 text-center max-h-[92dvh] overflow-y-auto">
       <div class="text-xs font-black text-purple-600 dark:text-purple-400">💉 醫療風險判定轉盤</div>
-      <h3 id="rl-title" class="text-xl font-black text-main mt-0.5">針劑副作用檢定</h3>
-      <div class="relative mx-auto my-3 w-64 h-64 flex items-center justify-center">
+      <h3 id="rl-title" class="text-lg sm:text-xl font-black text-main mt-0.5">針劑副作用檢定</h3>
+      <div class="relative mx-auto my-2.5 w-56 h-56 sm:w-64 sm:h-64 flex items-center justify-center">
         <div class="absolute -top-2 left-1/2 -translate-x-1/2 z-10 text-3xl drop-shadow">🔻</div>
-        <canvas id="roulette-canvas" width="256" height="256" class="rounded-full shadow-xl border-4 border-white dark:border-slate-700"></canvas>
+        <canvas id="roulette-canvas" width="256" height="256" class="w-full h-full rounded-full shadow-xl border-4 border-white dark:border-slate-700"></canvas>
       </div>
       <div id="rl-result" class="text-sm font-black text-sub min-h-[24px]">轉盤加速旋轉中…</div>
     </div>
@@ -375,78 +485,87 @@
 
   <!-- ==================== INSPECTOR MODAL ==================== -->
   <div id="inspector-modal" class="hidden fixed inset-0 z-[60] flex items-center justify-center p-3 bg-slate-900/55 backdrop-blur-sm" onclick="if(event.target===this) closeInspector()">
-    <div class="glass-panel rounded-3xl w-full max-w-lg p-5">
+    <div class="glass-panel rounded-3xl w-full max-w-lg p-4 sm:p-5 max-h-[90dvh] overflow-y-auto">
       <div class="flex items-start justify-between gap-3 mb-3">
-        <div class="flex items-center gap-3.5">
-          <div id="ins-icon" class="w-16 h-16 rounded-2xl bg-sub border bd-main flex items-center justify-center text-4xl shrink-0">🃏</div>
+        <div class="flex items-center gap-3">
+          <div id="ins-icon" class="w-14 h-14 rounded-2xl bg-sub border bd-main flex items-center justify-center text-3xl sm:text-4xl shrink-0">🃏</div>
           <div>
             <div id="ins-type" class="text-xs font-black text-emerald-600 dark:text-emerald-400">詳情檢視</div>
-            <h3 id="ins-title" class="text-xl font-black text-main leading-tight">名稱</h3>
+            <h3 id="ins-title" class="text-lg sm:text-xl font-black text-main leading-tight">名稱</h3>
           </div>
         </div>
-        <button onclick="closeInspector()" class="btn-game w-9 h-9 rounded-full bg-sub text-main font-black">✕</button>
+        <button onclick="closeInspector()" class="btn-game w-8 h-8 rounded-full bg-sub text-main font-black shrink-0">✕</button>
       </div>
       <div id="ins-chips" class="flex flex-wrap gap-1.5 mb-3"></div>
-      <div id="ins-body" class="glass-card rounded-2xl p-3.5 text-sm font-bold text-main leading-relaxed mb-3"></div>
-      <div id="ins-tip" class="hidden rounded-2xl p-3 text-xs font-extrabold bg-emerald-100 text-emerald-900 border border-emerald-400 dark:bg-emerald-900/40 dark:text-emerald-200 dark:border-emerald-500 mb-4"></div>
+      <div id="ins-body" class="glass-card rounded-2xl p-3 text-xs sm:text-sm font-bold text-main leading-relaxed mb-3 whitespace-pre-line"></div>
+      <div id="ins-tip" class="hidden rounded-2xl p-2.5 text-xs font-extrabold bg-emerald-100 text-emerald-900 border border-emerald-400 dark:bg-emerald-900/40 dark:text-emerald-200 dark:border-emerald-500 mb-3.5"></div>
       <div class="flex justify-end gap-2">
-        <button onclick="closeInspector()" class="btn-game px-5 py-2.5 rounded-2xl glass-card text-main text-sm font-black">關閉</button>
-        <button id="ins-use-btn" class="hidden btn-game px-5 py-2.5 rounded-2xl bg-emerald-500 text-white text-sm font-black shadow">✨ 立即使用</button>
+        <button onclick="closeInspector()" class="btn-game px-4 py-2 rounded-2xl glass-card text-main text-xs sm:text-sm font-black">關閉</button>
+        <button id="ins-use-btn" class="hidden btn-game px-4 py-2 rounded-2xl bg-emerald-500 text-white text-xs sm:text-sm font-black shadow">✨ 立即使用</button>
       </div>
     </div>
   </div>
 
   <!-- ==================== 5-TAB RULES TUTORIAL MODAL ==================== -->
-  <div id="tutorial-modal" class="hidden fixed inset-0 z-[70] flex items-center justify-center p-3 bg-slate-900/60 backdrop-blur-sm">
-    <div class="glass-panel rounded-3xl w-full max-w-3xl max-h-[88vh] flex flex-col overflow-hidden">
-      <div class="flex items-center justify-between p-4 border-b bd-main">
+  <div id="tutorial-modal" class="hidden fixed inset-0 z-[70] flex items-center justify-center p-2.5 sm:p-4 bg-slate-900/60 backdrop-blur-sm">
+    <div class="glass-panel rounded-2xl sm:rounded-3xl w-full max-w-3xl max-h-[90dvh] flex flex-col overflow-hidden">
+      <div class="flex items-center justify-between p-3.5 sm:p-4 border-b bd-main">
         <div>
-          <h2 class="text-lg md:text-xl font-black text-main">📖 玩法與規則詳細教學（Phase 1 平衡版）</h2>
-          <p class="text-xs font-bold text-mute">遊戲中隨時可開啟查看，關閉後無縫繼續對局</p>
+          <h2 class="text-base sm:text-xl font-black text-main">📖 玩法與規則詳細教學（v2.0 全套版）</h2>
+          <p class="text-[11px] sm:text-xs font-bold text-mute">遊戲中隨時可查看，關閉後無縫繼續對局</p>
         </div>
-        <button onclick="closeTutorialModal()" class="btn-game w-9 h-9 rounded-full bg-sub text-main font-black">✕</button>
+        <button onclick="closeTutorialModal()" class="btn-game w-8 h-8 rounded-full bg-sub text-main font-black shrink-0">✕</button>
       </div>
-      <div class="flex gap-1.5 p-2.5 border-b bd-main overflow-x-auto bg-sub">
-        <button onclick="switchTutorialTab(0)" data-tt="0" class="tt-btn shrink-0 px-3 py-1.5 rounded-xl bg-emerald-500 text-white text-xs font-black">🎯 目標與核心機制</button>
-        <button onclick="switchTutorialTab(1)" data-tt="1" class="tt-btn shrink-0 px-3 py-1.5 rounded-xl glass-card text-sub text-xs font-black">💪 健康 vs 💉 針劑</button>
-        <button onclick="switchTutorialTab(2)" data-tt="2" class="tt-btn shrink-0 px-3 py-1.5 rounded-xl glass-card text-sub text-xs font-black">🗺️ 24 格特色總覽</button>
-        <button onclick="switchTutorialTab(3)" data-tt="3" class="tt-btn shrink-0 px-3 py-1.5 rounded-xl glass-card text-sub text-xs font-black">🃏 10 種道具圖鑑</button>
-        <button onclick="switchTutorialTab(4)" data-tt="4" class="tt-btn shrink-0 px-3 py-1.5 rounded-xl glass-card text-sub text-xs font-black">🚀 30 秒新手導覽</button>
+      <div class="flex gap-1.5 p-2 border-b bd-main overflow-x-auto no-scrollbar bg-sub">
+        <button onclick="switchTutorialTab(0)" data-tt="0" class="tt-btn shrink-0 px-3 py-1.5 rounded-xl bg-emerald-500 text-white text-xs font-black">🎯 核心與新機制</button>
+        <button onclick="switchTutorialTab(1)" data-tt="1" class="tt-btn shrink-0 px-3 py-1.5 rounded-xl glass-card text-sub text-xs font-black">🎭 天賦 & 路線</button>
+        <button onclick="switchTutorialTab(2)" data-tt="2" class="tt-btn shrink-0 px-3 py-1.5 rounded-xl glass-card text-sub text-xs font-black">🗺️ 24 格總覽</button>
+        <button onclick="switchTutorialTab(3)" data-tt="3" class="tt-btn shrink-0 px-3 py-1.5 rounded-xl glass-card text-sub text-xs font-black">🃏 13 張道具卡</button>
+        <button onclick="switchTutorialTab(4)" data-tt="4" class="tt-btn shrink-0 px-3 py-1.5 rounded-xl glass-card text-sub text-xs font-black">🚀 快速上手</button>
       </div>
-      <div id="tutorial-body" class="p-4 overflow-y-auto flex-1 space-y-3 text-sm"></div>
+      <div id="tutorial-body" class="p-3.5 sm:p-4 overflow-y-auto flex-1 space-y-3 text-sm"></div>
       <div class="p-3 border-t bd-main flex justify-end">
-        <button onclick="closeTutorialModal()" class="btn-game px-6 py-2 rounded-2xl bg-emerald-500 text-white text-sm font-black">我知道了，回到遊戲！</button>
+        <button onclick="closeTutorialModal()" class="btn-game px-5 py-2 rounded-2xl bg-emerald-500 text-white text-xs sm:text-sm font-black">我知道了，回到遊戲！</button>
       </div>
     </div>
   </div>
 
-  <!-- ==================== GAME OVER REPORT MODAL ==================== -->
-  <div id="gameover-modal" class="hidden fixed inset-0 z-[75] flex items-center justify-center p-3 bg-slate-900/70 backdrop-blur-md overflow-y-auto">
-    <div class="glass-panel rounded-3xl w-full max-w-2xl p-6 my-auto">
-      <div class="text-center mb-4">
-        <div class="text-5xl mb-1">🏆</div>
+  <!-- ==================== GAME OVER REPORT MODAL (WITH REMATCH) ==================== -->
+  <div id="gameover-modal" class="hidden fixed inset-0 z-[75] flex items-start sm:items-center justify-center p-2.5 sm:p-4 bg-slate-900/70 backdrop-blur-md overflow-y-auto">
+    <div class="glass-panel rounded-2xl sm:rounded-3xl w-full max-w-2xl p-4 sm:p-6 my-auto max-h-[94dvh] overflow-y-auto">
+      <div class="text-center mb-3">
+        <div class="text-4xl sm:text-5xl mb-1">🏆</div>
         <span class="px-3 py-1 rounded-full bg-amber-500 text-white text-xs font-black">本局體檢結算報告</span>
-        <h2 id="go-winner" class="text-2xl md:text-3xl font-black text-main mt-2">冠軍出爐！</h2>
-        <p id="go-reason" class="text-sm font-bold text-sub mt-1">結算原因</p>
+        <h2 id="go-winner" class="text-xl sm:text-3xl font-black text-main mt-1.5">冠軍出爐！</h2>
+        <p id="go-reason" class="text-xs sm:text-sm font-bold text-sub mt-1">結算原因</p>
       </div>
-      <div id="go-awards" class="grid grid-cols-1 sm:grid-cols-3 gap-2 mb-4"></div>
-      <div id="go-standings" class="space-y-2.5 mb-5 max-h-64 overflow-y-auto pr-1"></div>
-      <div class="glass-card rounded-2xl p-3.5 text-xs font-bold text-sub mb-5 leading-relaxed">
-        💡 <b class="text-main">課堂反思：</b>光靠瘦瘦針卻不累積健康度，停藥後容易面臨食慾反彈與代謝疲勞；純健康路線前期較慢，但累積複利後穩定且零副作用。理解代價後的「雙軌策略」或「理性取捨」，才是現代醫學最重視的減重觀念！
+      <div id="go-awards" class="grid grid-cols-1 sm:grid-cols-3 gap-2 mb-3"></div>
+      <div id="go-standings" class="space-y-2 mb-4 max-h-56 overflow-y-auto pr-1"></div>
+      <div class="glass-card rounded-2xl p-3 text-xs font-bold text-sub mb-4 leading-relaxed">
+        💡 <b class="text-main">反思總結：</b>光靠瘦瘦針卻不累積健康度，停藥後容易面臨食慾反彈與代謝疲勞；純健康路線前期較慢，但累積複利後穩定且零副作用。理解代價後的「雙軌策略」或「理性取捨」，才是現代醫學最重視的減重觀念！
       </div>
-      <button onclick="location.reload()" class="btn-game w-full py-3.5 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 text-white text-base font-black shadow-lg">
-        🔄 重新開啟新一局
-      </button>
+      <div id="go-wait-rematch" class="hidden text-center text-xs font-black text-emerald-600 dark:text-emerald-400 mb-3">
+        ⏳ 等待房主按下「原班人馬再來一局」…
+      </div>
+      <div class="flex flex-col sm:flex-row gap-2">
+        <button id="btn-go-rematch" onclick="NetworkAdapter.requestRematch()" class="btn-game flex-1 py-3 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 text-white text-sm sm:text-base font-black shadow-lg">
+          🔄 原班人馬再來一局
+        </button>
+        <button onclick="location.reload()" class="btn-game sm:w-36 py-3 rounded-2xl glass-card text-main text-xs sm:text-sm font-black">
+          🏠 回到主大廳
+        </button>
+      </div>
     </div>
   </div>
 
-  <!-- 模組化腳本載入（支援直接雙擊開啟 file://、靜態網頁託管與 Node.js 線上部署） -->
+  <!-- 模組化腳本載入 -->
   <script src="./shared/gameConfig.js"></script>
   <script src="./js/state.js"></script>
   <script src="./js/soundEngine.js"></script>
   <script src="./js/networkAdapter.js"></script>
   <script src="./js/eventsData.js"></script>
   <script src="./js/board3d.js"></script>
+  <script src="./js/aiEngine.js"></script>
   <script src="./js/gameCore.js"></script>
   <script src="./js/uiController.js"></script>
   <script src="./js/devTools.js"></script>

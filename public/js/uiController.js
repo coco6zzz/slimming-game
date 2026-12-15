@@ -1,6 +1,5 @@
 /* =====================================================================================
-   [MODULE 6] UIController (開局大廳、HUD、事件彈窗、轉盤、檢視器、規則教學與結算報告)
-   - 純對戰統一畫面版：每位玩家（含房主）都在自己的 3D 畫面上即時遊玩！
+   [MODULE 6] UIController (v2.0 開局大廳、響應式 HUD、快捷表情、雙人手動 PK、事件彈窗與結算)
    ===================================================================================== */
 function switchLobbyTab(tab) {
   const isOnline = tab === 'online';
@@ -14,6 +13,50 @@ function switchLobbyTab(tab) {
   if (btnL) btnL.className = !isOnline
     ? 'flex-1 py-2 rounded-xl bg-emerald-500 text-white text-xs md:text-sm font-black shadow'
     : 'flex-1 py-2 rounded-xl text-sub text-xs md:text-sm font-black';
+}
+
+function renderEntryTalents() {
+  const wrap = document.getElementById('online-entry-talents');
+  if (!wrap) return;
+  const cur = NetworkAdapter.getMyEntryTalent();
+  wrap.innerHTML = TALENTS.map(t => {
+    const act = t.id === cur;
+    return `
+      <button onclick="NetworkAdapter.setMyEntryTalent('${t.id}')" data-tid="${t.id}"
+        class="entry-talent-btn btn-game p-2 rounded-xl border-2 text-left ${act ? 'border-emerald-500 bg-emerald-50 dark:bg-emerald-900/35' : 'glass-card border-transparent'}">
+        <div class="text-xs font-black text-main">${t.icon} ${t.name}</div>
+        <div class="text-[10px] font-bold text-sub mt-0.5">${t.short}</div>
+      </button>`;
+  }).join('');
+}
+
+function toggleEconomyMode() {
+  GameState.economyEnabled = !GameState.economyEnabled;
+  syncSettingsUI();
+  NetworkAdapter.updateOnlineSettings();
+  SoundFX.click();
+}
+
+function setTurnTimer(sec) {
+  GameState.turnTimerSec = Number(sec) || 0;
+  syncSettingsUI();
+  NetworkAdapter.updateOnlineSettings();
+  SoundFX.click();
+}
+
+function syncSettingsUI() {
+  document.querySelectorAll('.eco-toggle-btn').forEach(b => {
+    b.textContent = GameState.economyEnabled ? '🪙 金幣經濟：開' : '🪙 金幣經濟：關';
+    b.className = GameState.economyEnabled
+      ? 'eco-toggle-btn btn-game px-3 py-1.5 rounded-xl bg-amber-500 text-white text-xs font-black shadow'
+      : 'eco-toggle-btn btn-game px-3 py-1.5 rounded-xl glass-card text-sub text-xs font-black';
+  });
+  document.querySelectorAll('.tmr-btn').forEach(b => {
+    const act = Number(b.dataset.tmr) === GameState.turnTimerSec;
+    b.className = act
+      ? 'tmr-btn btn-game px-2.5 py-1.5 rounded-xl bg-emerald-500 text-white text-xs font-black'
+      : 'tmr-btn btn-game px-2.5 py-1.5 rounded-xl glass-card text-sub text-xs font-black';
+  });
 }
 
 function setTeamCount(n) {
@@ -40,10 +83,28 @@ function setMaxRounds(n) {
       ? 'rc-btn btn-game px-2.5 py-1.5 rounded-xl bg-emerald-500 text-white text-xs font-black'
       : 'rc-btn btn-game px-2.5 py-1.5 rounded-xl glass-card text-sub text-xs font-black';
   });
-  NetworkAdapter.updateOnlineRounds(GameState.maxRounds);
+  NetworkAdapter.updateOnlineSettings();
   SoundFX.click();
 }
 function adjustMaxRounds(delta) { setMaxRounds(GameState.maxRounds + delta); }
+
+function updateLocalSlot(i, field, val) {
+  const s = GameState.localSlots[i];
+  if (!s) return;
+  if (field === 'name') s.name = val;
+  else if (field === 'talent') s.talent = val;
+  else if (field === 'role') {
+    if (val === 'human') {
+      s.isAI = false; s.aiStyle = null;
+      if (s.name.includes('AI')) s.name = `玩家 ${i + 1}`;
+    } else {
+      const prof = AI_PROFILES.find(a => a.id === val) || AI_PROFILES[2];
+      s.isAI = true; s.aiStyle = prof.id; s.talent = prof.defaultTalent;
+      s.name = `${prof.label}#${i + 1}`;
+    }
+    renderSetupTeams();
+  }
+}
 
 function renderSetupTeams() {
   const wrap = document.getElementById('setup-teams-list');
@@ -51,11 +112,73 @@ function renderSetupTeams() {
   wrap.innerHTML = '';
   for (let i = 0; i < GameState.teamCount; i++) {
     const p = TEAM_PRESETS[i];
+    const slot = GameState.localSlots[i] || { name: `玩家 ${i + 1}`, talent: 'coach', isAI: false, aiStyle: null };
+    const roleVal = slot.isAI ? (slot.aiStyle || 'hybrid') : 'human';
     wrap.innerHTML += `
-      <div class="flex items-center gap-2 bg-sub border bd-main rounded-xl px-2.5 py-1.5">
-        <span class="w-4 h-4 rounded-full shrink-0" style="background:${p.colorHex}"></span>
-        <input id="team-name-${i}" type="text" value="玩家 ${i + 1}" maxlength="12" class="bg-transparent text-xs font-black text-main w-full focus:outline-none" />
+      <div class="bg-sub border bd-main rounded-xl p-2 space-y-1.5">
+        <div class="flex items-center gap-2">
+          <span class="w-3.5 h-3.5 rounded-full shrink-0" style="background:${p.colorHex}"></span>
+          <input id="team-name-${i}" type="text" value="${slot.name}" maxlength="12"
+            oninput="updateLocalSlot(${i}, 'name', this.value)"
+            class="bg-transparent text-xs font-black text-main flex-1 min-w-0 focus:outline-none" />
+        </div>
+        <div class="grid grid-cols-2 gap-1.5">
+          <select onchange="updateLocalSlot(${i}, 'role', this.value)" class="glass-card rounded-lg px-1.5 py-1 text-[11px] font-black text-main focus:outline-none">
+            <option value="human" ${roleVal === 'human' ? 'selected' : ''}>👤 真人玩家</option>
+            ${AI_PROFILES.map(a => `<option value="${a.id}" ${roleVal === a.id ? 'selected' : ''}>${a.icon} ${a.label}</option>`).join('')}
+          </select>
+          <select onchange="updateLocalSlot(${i}, 'talent', this.value)" class="glass-card rounded-lg px-1.5 py-1 text-[11px] font-black text-main focus:outline-none">
+            ${TALENTS.map(t => `<option value="${t.id}" ${slot.talent === t.id ? 'selected' : ''}>${t.icon} ${t.name}</option>`).join('')}
+          </select>
+        </div>
       </div>`;
+  }
+}
+
+function renderEmoteButtons() {
+  const wrap = document.getElementById('emote-grid');
+  if (!wrap) return;
+  wrap.innerHTML = EMOTES.map(e => `
+    <button onclick="sendQuickEmote('${e.id}')" class="btn-game px-2.5 py-1.5 rounded-xl glass-card text-xs font-black text-main flex items-center gap-1 whitespace-nowrap">
+      <span>${e.icon}</span><span>${e.text}</span>
+    </button>`).join('');
+}
+
+function toggleEmoteDrawer() {
+  document.getElementById('emote-popover')?.classList.toggle('hidden');
+  SoundFX.click();
+}
+
+function sendQuickEmote(emoteId) {
+  document.getElementById('emote-popover')?.classList.add('hidden');
+  NetworkAdapter.sendEmote(emoteId);
+}
+
+function toggleMobileMenu() {
+  document.getElementById('mobile-menu-popover')?.classList.toggle('hidden');
+  SoundFX.click();
+}
+
+function closeMobileMenu() {
+  document.getElementById('mobile-menu-popover')?.classList.add('hidden');
+}
+
+function renderTimerBadge(sec) {
+  const el = document.getElementById('hud-timer');
+  if (!el) return;
+  if (!sec || sec <= 0) {
+    el.classList.add('hidden');
+    el.classList.remove('timer-urgent');
+    return;
+  }
+  el.classList.remove('hidden');
+  el.textContent = `⏱️${sec}s`;
+  if (sec <= 5) {
+    el.className = 'timer-urgent px-2 py-0.5 rounded-lg bg-rose-500 text-white text-[11px] font-black shrink-0';
+  } else if (sec <= 10) {
+    el.className = 'px-2 py-0.5 rounded-lg bg-amber-500 text-white text-[11px] font-black shrink-0';
+  } else {
+    el.className = 'px-2 py-0.5 rounded-lg bg-sky-500 text-white text-[11px] font-black shrink-0';
   }
 }
 
@@ -63,7 +186,6 @@ function buildPlayersIntoScene(playerConfigs) {
   const npLayer = document.getElementById('nameplates-layer');
   npLayer.innerHTML = '';
 
-  // Clean up any existing rigs if restarting
   GameState.players.forEach(old => { if (old.rig?.root) scene.remove(old.rig.root); });
   GameState.players = [];
 
@@ -92,10 +214,14 @@ function buildPlayersIntoScene(playerConfigs) {
       short: displayName.slice(0, 4),
       color: preset.color,
       colorHex: preset.colorHex,
+      talent: cfg.talent || 'coach',
+      isAI: Boolean(cfg.isAI),
+      aiStyle: cfg.aiStyle || null,
       tile: 0,
       obesity: SharedGameConfig.INITIAL_OBESITY,
       visualObesity: SharedGameConfig.INITIAL_OBESITY,
       health: 0,
+      coins: SharedGameConfig.ECONOMY.INITIAL_COINS,
       cards: [],
       combo: 0,
       dotTurns: 0,
@@ -108,6 +234,7 @@ function buildPlayersIntoScene(playerConfigs) {
       stepMod: 0,
       sideEffectShield: false,
       foodShield: false,
+      mirrorShield: false,
       doubleStepUsed: false,
       injectionsUsed: 0,
       sideEffectsHit: 0,
@@ -120,32 +247,47 @@ function buildPlayersIntoScene(playerConfigs) {
   });
 }
 
+function dealInitialCards() {
+  GameState.players.forEach(p => {
+    giveRandomCard(p, true);
+    if (p.talent === 'tycoon') giveRandomCard(p, true);
+  });
+}
+
 function startGameFromSetup() {
   SoundFX.init(); SoundFX.good();
   document.getElementById('setup-modal').classList.add('hidden');
+  document.getElementById('gameover-modal').classList.add('hidden');
   document.getElementById('game-hud').classList.remove('hidden');
-  document.getElementById('btn-dev-drawer')?.classList.remove('hidden');
+  document.querySelectorAll('.dev-drawer-btn').forEach(b => b.classList.remove('hidden'));
 
   const badge = document.getElementById('net-mode-badge');
   if (badge) {
-    badge.textContent = '單機對戰';
+    badge.textContent = '單機';
     badge.className = 'px-2 py-0.5 rounded-lg bg-slate-600 text-white text-[10px] font-black tracking-wider shrink-0';
   }
 
   const cfgs = [];
   for (let i = 0; i < GameState.teamCount; i++) {
-    const customName = (document.getElementById(`team-name-${i}`)?.value || `玩家 ${i + 1}`).trim();
-    cfgs.push({ name: customName });
+    const slot = GameState.localSlots[i] || { name: `玩家 ${i + 1}`, talent: 'coach', isAI: false, aiStyle: null };
+    const customName = (document.getElementById(`team-name-${i}`)?.value || slot.name).trim();
+    cfgs.push({ name: customName, talent: slot.talent, isAI: slot.isAI, aiStyle: slot.aiStyle });
   }
   buildPlayersIntoScene(cfgs);
+  dealInitialCards();
 
-  GameState.players.forEach(p => giveRandomCard(p, true));
   GameState.round = 1;
   GameState.activeIdx = 0;
   GameState.globalEventQueue = [];
+  GameState.chestTiles = [];
+  GameState.finalSprintAnnounced = false;
+  GameState.battleLogs = [];
+  const logPanel = document.getElementById('panel-log');
+  if (logPanel) logPanel.innerHTML = '';
+
   initDevPanel();
-  spawnGoldenChest(0);
-  addBattleLog(`🚀 單機對戰開始！總共 ${GameState.maxRounds} 回合，初始肥胖 80%（目標 ≤ 10%）！`, 'info');
+  spawnGoldenChest(0, 1);
+  addBattleLog(`🚀 單機對戰開始！${GameState.maxRounds} 回合・初始 80% ➜ 目標 ≤ 10%${GameState.economyEnabled ? '・🪙 金幣經濟開啟' : ''}！`, 'info');
   updateHUD();
   runTurnPipeline();
 }
@@ -153,15 +295,14 @@ function startGameFromSetup() {
 function startOnlineGameScene(rosterPlayers, isHost, isReconnect = false) {
   SoundFX.init(); SoundFX.good();
   document.getElementById('setup-modal').classList.add('hidden');
+  document.getElementById('gameover-modal').classList.add('hidden');
   document.getElementById('game-hud').classList.remove('hidden');
-
-  // Hide debug drawer in fair online PvP mode
-  document.getElementById('btn-dev-drawer')?.classList.add('hidden');
+  document.querySelectorAll('.dev-drawer-btn').forEach(b => b.classList.add('hidden'));
   document.getElementById('dev-drawer')?.classList.add('hidden');
 
   const badge = document.getElementById('net-mode-badge');
   if (badge) {
-    badge.textContent = `線上・房號 ${NetworkAdapter.getRoomCode()}`;
+    badge.textContent = `房號 ${NetworkAdapter.getRoomCode()}`;
     badge.className = 'px-2 py-0.5 rounded-lg bg-emerald-500 text-white text-[10px] font-black tracking-wider shrink-0';
   }
 
@@ -169,11 +310,16 @@ function startOnlineGameScene(rosterPlayers, isHost, isReconnect = false) {
   GameState.round = 1;
   GameState.activeIdx = 0;
   GameState.globalEventQueue = [];
+  GameState.chestTiles = [];
+  GameState.finalSprintAnnounced = false;
+  GameState.battleLogs = [];
+  const logPanel = document.getElementById('panel-log');
+  if (logPanel) logPanel.innerHTML = '';
 
   if (isHost && !isReconnect) {
-    GameState.players.forEach(p => giveRandomCard(p, true));
-    spawnGoldenChest(0);
-    addBattleLog(`🌐 線上對戰開始！共 ${GameState.players.length} 位玩家、${GameState.maxRounds} 回合，目標 ≤ 10% 肥胖！`, 'info');
+    dealInitialCards();
+    spawnGoldenChest(0, 1);
+    addBattleLog(`🌐 線上對戰開始！共 ${GameState.players.length} 位玩家、${GameState.maxRounds} 回合${GameState.economyEnabled ? '・🪙 金幣經濟開啟' : ''}！`, 'info');
     updateHUD();
     runTurnPipeline();
   } else {
@@ -182,17 +328,44 @@ function startOnlineGameScene(rosterPlayers, isHost, isReconnect = false) {
   }
 }
 
+function returnToOnlineWaitingRoom() {
+  stopTurnTimer();
+  GameState.phase = 'SETUP';
+  document.getElementById('gameover-modal').classList.add('hidden');
+  document.getElementById('event-modal').classList.add('hidden');
+  document.getElementById('dice-check-modal').classList.add('hidden');
+  document.getElementById('pk-modal').classList.add('hidden');
+  document.getElementById('roulette-modal').classList.add('hidden');
+  document.getElementById('game-hud').classList.add('hidden');
+  document.getElementById('setup-modal').classList.remove('hidden');
+  switchLobbyTab('online');
+  NetworkAdapter.renderWaitingRoom();
+  SoundFX.good();
+}
+
+function resetToLocalLobby() {
+  stopTurnTimer();
+  GameState.phase = 'SETUP';
+  document.getElementById('gameover-modal').classList.add('hidden');
+  document.getElementById('game-hud').classList.add('hidden');
+  document.getElementById('setup-modal').classList.remove('hidden');
+  switchLobbyTab('local');
+  renderSetupTeams();
+  SoundFX.click();
+}
+
 function buildStatusPillsHTML(p) {
   const pills = [];
   if (p.combo >= 2) pills.push(`<span class="chip chip-warn">🔥 連擊x${p.combo}</span>`);
+  if (p.mirrorShield) pills.push(`<span class="chip chip-purple">🪞 反彈鏡</span>`);
   if (p.dotTurns > 0) pills.push(`<span class="chip chip-purple">💉 ${p.dotName}(${p.dotTurns}回:-${p.dotAmount}%)</span>`);
   if (p.reboundTurns > 0) pills.push(`<span class="chip chip-bad">⚠️ 反彈期(${p.reboundTurns}回)</span>`);
-  if (p.weakActiveThisTurn) pills.push(`<span class="chip chip-bad">🤮 虛弱中(禁卡/限1步)</span>`);
+  if (p.weakActiveThisTurn) pills.push(`<span class="chip chip-bad">🤮 虛弱(禁卡/限1步)</span>`);
   else if (p.weakTurns > 0) pills.push(`<span class="chip chip-bad">🤮 下回虛弱(${p.weakTurns})</span>`);
-  if (p.blurredTurns > 0) pills.push(`<span class="chip chip-warn">😵 視力模糊(${p.blurredTurns}回)</span>`);
+  if (p.blurredTurns > 0) pills.push(`<span class="chip chip-warn">😵 模糊(${p.blurredTurns}回)</span>`);
   if (p.sideEffectShield) pills.push(`<span class="chip chip-info">🩺 副作用盾</span>`);
   if (p.foodShield) pills.push(`<span class="chip chip-good">🛡️ 美食盾</span>`);
-  if (p.stepMod !== 0) pills.push(`<span class="chip chip-info">👟 步數${p.stepMod > 0 ? '+' : ''}${p.stepMod}</span>`);
+  if (p.stepMod !== 0) pills.push(`<span class="chip chip-info">👟 ${p.stepMod > 0 ? '+' : ''}${p.stepMod}步</span>`);
   return pills.join('');
 }
 
@@ -203,7 +376,6 @@ function updateHUD() {
 
   const isOnline = NetworkAdapter.isOnline();
   const mySeat = NetworkAdapter.getMySeatId();
-  // In online mode, bottom dock ALWAYS shows YOUR OWN character & cards!
   const dockP = (isOnline && mySeat !== null && GameState.players[mySeat]) ? GameState.players[mySeat] : activeP;
   const isMyTurnNow = NetworkAdapter.canControl(activeP.id);
   const canInteract = GameState.phase === 'AWAITING_ACTION' && isMyTurnNow;
@@ -212,13 +384,14 @@ function updateHUD() {
   document.getElementById('hud-max-round').textContent = GameState.maxRounds;
   document.getElementById('hud-turn-dots').innerHTML = GameState.players.map((pl, idx) => {
     const done = idx < GameState.activeIdx, cur = idx === GameState.activeIdx;
-    return `<span class="w-2.5 h-2.5 rounded-full inline-block transition-all ${cur ? 'scale-125 ring-2 ring-amber-400' : ''}"
+    return `<span class="w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full inline-block transition-all ${cur ? 'scale-125 ring-2 ring-amber-400' : ''}"
       style="background:${cur || done ? pl.colorHex : '#94a3b8'}; opacity:${done ? 0.45 : 1};" title="${pl.name}"></span>`;
   }).join('');
 
   GameState.players.forEach(pl => {
     const meTag = (isOnline && pl.id === mySeat) ? '⭐' : '';
-    pl.nameplateEl.innerHTML = `<span class="w-2.5 h-2.5 rounded-full" style="background:${pl.colorHex}"></span><span>${meTag}${pl.short}</span><span class="text-amber-300">${Math.round(pl.obesity)}%</span>`;
+    const mirTag = pl.mirrorShield ? '🪞' : '';
+    pl.nameplateEl.innerHTML = `<span class="w-2 h-2 rounded-full" style="background:${pl.colorHex}"></span><span>${meTag}${pl.short}${mirTag}</span><span class="text-amber-300">${Math.round(pl.obesity)}%</span>`;
   });
 
   const sorted = [...GameState.players].sort((a, b) => a.obesity - b.obesity || b.health - a.health);
@@ -227,52 +400,65 @@ function updateHUD() {
     const isMe = isOnline && pl.id === mySeat;
     const pct = Math.max(0, Math.min(100, pl.obesity));
     const hearts = '❤️'.repeat(pl.health) + '<span class="opacity-25">🤍</span>'.repeat(5 - pl.health);
+    const tal = TALENTS.find(t => t.id === pl.talent) || TALENTS[0];
     const pills = buildStatusPillsHTML(pl);
     return `
       <div class="glass-card rounded-2xl p-2.5 ${isAct ? 'ring-2 ring-emerald-500' : ''}">
-        <div class="flex items-center justify-between gap-2">
+        <div class="flex items-center justify-between gap-1.5">
           <div class="flex items-center gap-1.5 min-w-0">
             <span class="text-xs font-black ${rank === 0 ? 'text-amber-500' : 'text-mute'}">#${rank + 1}</span>
             <span class="w-3 h-3 rounded-full shrink-0" style="background:${pl.colorHex}"></span>
             <span class="text-xs font-black text-main truncate">${pl.name}</span>
+            <span title="${tal.name}：${tal.short}" class="text-xs shrink-0">${tal.icon}</span>
             ${isMe ? '<span class="px-1 py-0.5 rounded bg-emerald-100 text-emerald-700 dark:bg-emerald-900/50 dark:text-emerald-300 text-[9px] font-black shrink-0">你</span>' : ''}
-            ${isAct ? '<span class="px-1 py-0.5 rounded bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-300 text-[9px] font-black shrink-0">行動中</span>' : ''}
+            ${isAct ? '<span class="px-1 py-0.5 rounded bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-300 text-[9px] font-black shrink-0">行動</span>' : ''}
           </div>
-          <span class="text-sm font-black ${pl.obesity <= 20 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}">${Math.round(pl.obesity)}%</span>
+          <span class="text-sm font-black shrink-0 ${pl.obesity <= 20 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}">${Math.round(pl.obesity)}%</span>
         </div>
-        <div class="relative h-2.5 bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden my-1.5">
+        <div class="relative h-2 bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden my-1.5">
           <div class="h-full rounded-full transition-all duration-300" style="width:${pct}%; background:${pl.colorHex}"></div>
           <div class="absolute top-0 bottom-0 w-0.5 bg-emerald-500" style="left:10%" title="10% 勝利門檻"></div>
         </div>
         <div class="flex items-center justify-between text-[11px] font-bold text-sub">
           <span>${hearts}</span>
-          <span>📍#${pl.tile}・🃏${pl.cards.length}${pl.connected === false ? '・⚠️離線' : ''}</span>
+          <span>${GameState.economyEnabled ? `🪙${pl.coins}・` : ''}📍#${pl.tile}・🃏${pl.cards.length}${pl.connected === false ? '・⚠️離線' : ''}</span>
         </div>
         ${pills ? `<div class="flex flex-wrap gap-1 mt-1.5">${pills}</div>` : ''}
       </div>`;
   }).join('');
 
+  // Bottom Dock (compact & non-overlapping on mobile portrait & landscape!)
+  const tal = TALENTS.find(t => t.id === dockP.talent) || TALENTS[0];
   const av = document.getElementById('dock-avatar');
-  av.style.background = dockP.colorHex; av.textContent = dockP.id + 1;
-  document.getElementById('dock-name').textContent = (isOnline && dockP.id === mySeat) ? `${dockP.name} (你)` : dockP.name;
-  document.getElementById('dock-obesity').textContent = `肥胖 ${Math.round(dockP.obesity)}%`;
-  document.getElementById('dock-health').textContent = `❤️ ${dockP.health}/5`;
+  av.style.background = dockP.colorHex;
+  av.textContent = tal.icon;
+  av.title = `${tal.name}：${tal.desc}`;
+  document.getElementById('dock-name').textContent = (isOnline && dockP.id === mySeat) ? `${dockP.name}(你)` : dockP.name;
+  document.getElementById('dock-obesity').textContent = `${Math.round(dockP.obesity)}%`;
+  document.getElementById('dock-health').textContent = `❤️${dockP.health}/5`;
+
+  const coinChip = document.getElementById('dock-coins');
+  if (coinChip) {
+    coinChip.classList.toggle('hidden', !GameState.economyEnabled);
+    coinChip.textContent = `🪙${dockP.coins}`;
+  }
+
   const stHtml = buildStatusPillsHTML(dockP);
   const idleHint = isOnline
-    ? (isMyTurnNow ? '🟢 輪到你了！可先出 1 張道具卡再擲骰（長按看詳情）' : `⏳ 目前輪到【${activeP.name}】行動中・長按手牌或地塊可查看詳情`)
-    : '長按地塊或道具可查看詳情・本回可先出 1 張道具卡再擲骰';
-  document.getElementById('dock-status').innerHTML = stHtml || idleHint;
+    ? (isMyTurnNow ? '🟢 輪到你！先出卡或擲骰' : `⏳ 等待 ${activeP.short} 行動中`)
+    : `${tal.icon}${tal.name}(${tal.short})・長按地塊/手牌看詳情`;
+  document.getElementById('dock-status').innerHTML = stHtml || `<span class="truncate">${idleHint}</span>`;
 
   const cardsWrap = document.getElementById('dock-cards');
   cardsWrap.innerHTML = '';
   if (dockP.cards.length === 0) {
-    cardsWrap.innerHTML = `<span class="text-xs font-bold text-mute px-2">目前無道具卡</span>`;
+    cardsWrap.innerHTML = `<span class="text-[11px] font-bold text-mute px-2 whitespace-nowrap">目前無道具卡</span>`;
   } else {
     dockP.cards.forEach((c, idx) => {
       const btn = document.createElement('button');
       const disabled = !canInteract || GameState.cardUsedThisTurn || dockP.weakActiveThisTurn;
-      btn.className = `btn-game shrink-0 flex items-center gap-2 px-3 py-2 rounded-2xl glass-card border-2 text-left ${disabled ? 'opacity-55' : 'hover:border-emerald-500'}`;
-      btn.innerHTML = `<span class="text-2xl">${c.icon}</span><div><div class="text-xs font-black text-main leading-tight">${c.name}</div><div class="text-[10px] font-bold text-sub">${c.chip}</div></div>`;
+      btn.className = `btn-game shrink-0 flex items-center gap-1.5 px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-xl sm:rounded-2xl glass-card border-2 text-left ${disabled ? 'opacity-55' : 'hover:border-emerald-500'}`;
+      btn.innerHTML = `<span class="text-xl sm:text-2xl leading-none">${c.icon}</span><div class="min-w-0"><div class="text-[11px] sm:text-xs font-black text-main leading-tight whitespace-nowrap">${c.name}</div><div class="text-[9px] sm:text-[10px] font-bold text-sub whitespace-nowrap">${c.chip}</div></div>`;
       let ht = null, held = false;
       btn.addEventListener('pointerdown', () => {
         held = false;
@@ -298,21 +484,21 @@ function updateHUD() {
   if (dblBtn) {
     dblBtn.classList.toggle('hidden', !canDouble);
     dblBtn.disabled = !canInteract;
-    dblBtn.textContent = GameState.doubleStepActive && isMyTurnNow ? '⚡ 已啟用×2' : '⚡ 步數×2';
-    dblBtn.className = `${canDouble ? '' : 'hidden '}btn-game px-3 py-2.5 rounded-2xl ${GameState.doubleStepActive && isMyTurnNow ? 'bg-rose-500 ring-2 ring-amber-300' : 'bg-amber-500'} text-white text-xs font-black shadow`;
+    dblBtn.textContent = GameState.doubleStepActive && isMyTurnNow ? '⚡×2中' : '⚡×2';
+    dblBtn.className = `${canDouble ? '' : 'hidden '}btn-game px-2.5 py-2 sm:py-2.5 rounded-xl sm:rounded-2xl ${GameState.doubleStepActive && isMyTurnNow ? 'bg-rose-500 ring-2 ring-amber-300' : 'bg-amber-500'} text-white text-xs font-black shadow shrink-0`;
   }
 
   const rollBtn = document.getElementById('btn-roll');
   if (rollBtn) {
     rollBtn.disabled = !canInteract;
     if (!isMyTurnNow) {
-      rollBtn.textContent = `⏳ 等待 ${activeP.short}`;
+      rollBtn.textContent = activeP.isAI ? `🤖 ${activeP.short}` : `⏳ ${activeP.short}`;
     } else if (!canInteract) {
-      rollBtn.textContent = '⏳ 行動中…';
+      rollBtn.textContent = '⏳ 行動中';
     } else if (dockP.weakActiveThisTurn) {
-      rollBtn.textContent = '🤮 虛弱慢走 (1格)';
+      rollBtn.textContent = '🤮 慢走1格';
     } else {
-      rollBtn.textContent = isOnline ? '🎲 輪到你！擲骰子' : '🎲 擲骰子';
+      rollBtn.textContent = '🎲 擲骰子';
     }
   }
 
@@ -362,12 +548,25 @@ function switchRightTab(tab) {
 
 function toggleRightDrawer() {
   const el = document.getElementById('right-drawer');
-  el.classList.toggle('hidden');
-  el.classList.toggle('flex');
+  const backdrop = document.getElementById('drawer-backdrop');
+  const opening = el.classList.contains('hidden');
+  el.classList.toggle('hidden', !opening);
+  el.classList.toggle('flex', opening);
+  if (backdrop) backdrop.classList.toggle('hidden', !opening);
   SoundFX.click();
 }
 
-/* ==================== EVENT CHOICE MODAL (SYNCED TO ALL PLAYERS) ==================== */
+function closeRightDrawer() {
+  const el = document.getElementById('right-drawer');
+  const backdrop = document.getElementById('drawer-backdrop');
+  if (window.innerWidth < 1024) {
+    el.classList.add('hidden');
+    el.classList.remove('flex');
+  }
+  if (backdrop) backdrop.classList.add('hidden');
+}
+
+/* ==================== EVENT CHOICE MODAL (AI + TIMER + ONLINE SYNC) ==================== */
 function renderEventModalDOM({ icon, badge, title, desc, options, canChoose, actorName, onChooseIndex }) {
   const modal = document.getElementById('event-modal');
   document.getElementById('ev-icon').textContent = icon || '🎲';
@@ -378,7 +577,7 @@ function renderEventModalDOM({ icon, badge, title, desc, options, canChoose, act
   const watchHint = document.getElementById('ev-watch-hint');
   if (watchHint) {
     if (!canChoose && actorName) {
-      watchHint.textContent = `👀 正在即時觀戰：等待【${actorName}】做出選擇…`;
+      watchHint.textContent = `👀 即時觀戰：等待【${actorName}】做出選擇…`;
       watchHint.classList.remove('hidden');
     } else {
       watchHint.classList.add('hidden');
@@ -388,10 +587,10 @@ function renderEventModalDOM({ icon, badge, title, desc, options, canChoose, act
   const grid = document.getElementById('ev-options');
   grid.innerHTML = '';
   grid.className = options.length === 2
-    ? 'grid grid-cols-1 sm:grid-cols-2 gap-3 mt-4'
+    ? 'grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3 mt-3'
     : options.length >= 4
-      ? 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 mt-4'
-      : 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 mt-4';
+      ? 'grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-3 mt-3'
+      : 'grid grid-cols-1 sm:grid-cols-3 gap-2.5 sm:gap-3 mt-3';
 
   options.forEach((opt, i) => {
     const btn = document.createElement('button');
@@ -399,9 +598,9 @@ function renderEventModalDOM({ icon, badge, title, desc, options, canChoose, act
     btn.disabled = !canChoose || !!opt.disabled;
     const chipsHtml = (opt.effects || []).map(ef => `<span class="chip chip-${ef.tone || 'info'}">${ef.text}</span>`).join('');
     btn.innerHTML = `
-      <div class="text-4xl md:text-5xl mb-2">${opt.icon || '✨'}</div>
-      <div class="text-sm md:text-base font-black text-main leading-snug mb-2.5">${opt.label}</div>
-      <div class="w-full flex flex-col gap-1.5 mt-auto">${chipsHtml}</div>
+      <div class="text-3xl sm:text-4xl mb-1.5">${opt.icon || '✨'}</div>
+      <div class="text-xs sm:text-sm font-black text-main leading-snug mb-2">${opt.label}</div>
+      <div class="w-full flex flex-col gap-1 mt-auto">${chipsHtml}</div>
     `;
     if (canChoose && !opt.disabled) {
       btn.onclick = () => onChooseIndex(i);
@@ -422,6 +621,7 @@ function presentEventModal({ icon, badge, title, desc, options }, actorOverride 
       const opt = options[index];
       if (settled || !opt || opt.disabled) return;
       settled = true;
+      stopTurnTimer();
       NetworkAdapter.clearPromptHandler();
       if (NetworkAdapter.isHost()) NetworkAdapter.emitFX('modalChoiceClose');
       SoundFX.click();
@@ -443,17 +643,30 @@ function presentEventModal({ icon, badge, title, desc, options }, actorOverride 
         actorName: actor.name,
         icon, badge, title, desc,
         options: options.map(o => ({
-          icon: o.icon,
-          label: o.label,
-          disabled: !!o.disabled,
-          effects: o.effects || []
+          icon: o.icon, label: o.label, disabled: !!o.disabled, effects: o.effects || []
         }))
       });
-      if (!canChooseLocally) {
+      if (!canChooseLocally && !actor.isAI) {
         NetworkAdapter.registerPromptHandler(actor.id, (actionType, data) => {
           if (actionType === 'chooseOption') choose(Number(data?.index));
         });
       }
+    }
+
+    if (actor && actor.isAI) {
+      setTimeout(() => {
+        if (!settled) choose(AIEngine.pickEventOption(actor, options));
+      }, 950);
+    } else {
+      startTurnTimer(() => {
+        if (!settled) {
+          const fallbackIdx = options.findIndex(o => !o.disabled);
+          if (fallbackIdx >= 0) {
+            addBattleLog(`⏰ 【${actor?.name || '玩家'}】抉擇逾時，自動選擇「${options[fallbackIdx].label}」`, 'warn');
+            choose(fallbackIdx);
+          }
+        }
+      });
     }
   });
 }
@@ -468,14 +681,118 @@ function renderRemoteEventModal(payload) {
       if (sent) return;
       sent = true;
       SoundFX.click();
-      // Disable all buttons immediately to prevent double-submit
       document.querySelectorAll('#ev-options button').forEach(b => { b.disabled = true; });
       NetworkAdapter.sendAction('chooseOption', { index: idx });
     }
   });
 }
 
-/* ==================== INTERACTIVE DICE CHECK MODAL (SYNCED) ==================== */
+/* ==================== INTERACTIVE 2-PLAYER MANUAL PK MODAL ==================== */
+function renderPKModalDOM({ cName, cColor, cHealth, cBonus, dName, dColor, dHealth, dBonus, cRoll, dRoll, step, canRollNow, activeRollerName, onRoll }) {
+  const modal = document.getElementById('pk-modal');
+  document.getElementById('pk-c-name').textContent = cName;
+  document.getElementById('pk-c-dot').style.background = cColor;
+  document.getElementById('pk-c-bonus').textContent = `❤️${cHealth} (+${cBonus}點)`;
+  document.getElementById('pk-c-score').textContent = cRoll !== null ? `${cRoll} + ${cBonus} = ${cRoll + cBonus}` : '待擲骰';
+
+  document.getElementById('pk-d-name').textContent = dName;
+  document.getElementById('pk-d-dot').style.background = dColor;
+  document.getElementById('pk-d-bonus').textContent = `❤️${dHealth} (+${dBonus}點)`;
+  document.getElementById('pk-d-score').textContent = dRoll !== null ? `${dRoll} + ${dBonus} = ${dRoll + dBonus}` : '待擲骰';
+
+  const status = document.getElementById('pk-status');
+  const btn = document.getElementById('pk-roll-btn');
+
+  if (step === 'done') {
+    const ct = cRoll + cBonus, dt = dRoll + dBonus;
+    status.textContent = ct === dt ? `🤝 平手！(${ct} vs ${dt})` : (ct > dt ? `🏆 【${cName}】進攻獲勝！` : `🛡️ 【${dName}】反擊獲勝！`);
+    btn.disabled = true;
+    btn.textContent = '✨ 結算對決結果中…';
+  } else {
+    status.textContent = step === 'challenger'
+      ? `⚔️ 第一棒：由進攻方【${cName}】按骰！`
+      : `🛡️ 第二棒：由防守方【${dName}】按骰反擊！`;
+    btn.disabled = !canRollNow;
+    btn.textContent = canRollNow
+      ? (step === 'challenger' ? `🎲 【${cName}】點我進攻擲骰！` : `🛡️ 【${dName}】點我反擊擲骰！`)
+      : `⏳ 等待【${activeRollerName}】擲骰…`;
+    btn.onclick = canRollNow ? onRoll : null;
+  }
+
+  modal.classList.remove('hidden');
+}
+
+function runInteractivePKModal(challenger, defender, cBonus, dBonus) {
+  return new Promise(async (resolve) => {
+    const baseData = {
+      cId: challenger.id, cName: challenger.name, cColor: challenger.colorHex, cHealth: challenger.health, cBonus,
+      dId: defender.id,   dName: defender.name,   dColor: defender.colorHex,   dHealth: defender.health,   dBonus
+    };
+
+    const waitOneRoll = (roller, step, curCRoll) => new Promise((resRoll) => {
+      const canAct = NetworkAdapter.canControl(roller.id);
+      let done = false;
+      const execRoll = async () => {
+        if (done) return;
+        done = true;
+        stopTurnTimer();
+        NetworkAdapter.clearPromptHandler();
+        const btn = document.getElementById('pk-roll-btn');
+        if (btn) { btn.disabled = true; btn.textContent = '🎲 3D 骰子翻滾中…'; }
+        const val = GameState.devLockedDice > 0 ? GameState.devLockedDice : (Math.floor(Math.random() * 6) + 1);
+        await animate3DDie(val);
+        resRoll(val);
+      };
+
+      const statePayload = { ...baseData, cRoll: curCRoll, dRoll: null, step, activeRollerId: roller.id, activeRollerName: roller.name };
+      renderPKModalDOM({ ...statePayload, canRollNow: canAct, onRoll: execRoll });
+      if (NetworkAdapter.isHost()) {
+        NetworkAdapter.emitFX(step === 'challenger' ? 'pkOpen' : 'pkUpdate', statePayload);
+        if (!canAct && !roller.isAI) {
+          NetworkAdapter.registerPromptHandler(roller.id, (actionType) => {
+            if (actionType === 'pkRoll') execRoll();
+          });
+        }
+      }
+
+      if (roller.isAI) {
+        setTimeout(() => execRoll(), 950);
+      } else {
+        startTurnTimer(() => execRoll(), Math.min(15, GameState.turnTimerSec || 15));
+      }
+    });
+
+    const cRoll = await waitOneRoll(challenger, 'challenger', null);
+    await sleep(300);
+    const dRoll = await waitOneRoll(defender, 'defender', cRoll);
+
+    const finalPayload = { ...baseData, cRoll, dRoll, step: 'done', activeRollerId: -1, activeRollerName: '' };
+    renderPKModalDOM({ ...finalPayload, canRollNow: false, onRoll: null });
+    if (NetworkAdapter.isHost()) NetworkAdapter.emitFX('pkUpdate', finalPayload);
+    await sleep(1100);
+    document.getElementById('pk-modal').classList.add('hidden');
+    if (NetworkAdapter.isHost()) NetworkAdapter.emitFX('pkClose');
+
+    resolve({ cRoll, dRoll, cTotal: cRoll + cBonus, dTotal: dRoll + dBonus });
+  });
+}
+
+function renderRemotePKModal(payload) {
+  const canRoll = payload.step !== 'done' && NetworkAdapter.canControl(payload.activeRollerId);
+  renderPKModalDOM({
+    ...payload,
+    canRollNow: canRoll,
+    onRoll: () => {
+      const btn = document.getElementById('pk-roll-btn');
+      if (btn) { btn.disabled = true; btn.textContent = '🎲 送出擲骰…'; }
+      SoundFX.click();
+      NetworkAdapter.sendAction('pkRoll');
+    }
+  });
+}
+function updateRemotePKModal(payload) { renderRemotePKModal(payload); }
+
+/* ==================== INTERACTIVE DICE CHECK MODAL (AI + TIMER + SYNC) ==================== */
 function runInteractiveDiceCheck(player, { title, desc, threshold, successText, failText }) {
   return new Promise((resolve) => {
     const modal = document.getElementById('dice-check-modal');
@@ -497,6 +814,7 @@ function runInteractiveDiceCheck(player, { title, desc, threshold, successText, 
     const doRoll = async () => {
       if (rolled) return;
       rolled = true;
+      stopTurnTimer();
       NetworkAdapter.clearPromptHandler();
       rollBtn.disabled = true;
       rollBtn.textContent = '🎲 3D 骰子翻滾判定中…';
@@ -513,7 +831,7 @@ function runInteractiveDiceCheck(player, { title, desc, threshold, successText, 
       resBox.classList.remove('hidden');
       if (ok) SoundFX.good(); else SoundFX.bad();
 
-      await sleep(1150);
+      await sleep(1100);
       modal.classList.add('hidden');
       resolve(ok);
     };
@@ -523,16 +841,20 @@ function runInteractiveDiceCheck(player, { title, desc, threshold, successText, 
 
     if (NetworkAdapter.isHost()) {
       NetworkAdapter.emitFX('diceCheck', {
-        actorId: player.id,
-        actorName: player.name,
-        actorShort: player.short,
+        actorId: player.id, actorName: player.name, actorShort: player.short,
         title, desc, threshold, successText, failText
       });
-      if (!canRollLocally) {
+      if (!canRollLocally && !player.isAI) {
         NetworkAdapter.registerPromptHandler(player.id, (actionType) => {
           if (actionType === 'rollDiceCheck') doRoll();
         });
       }
+    }
+
+    if (player.isAI) {
+      setTimeout(() => doRoll(), 850);
+    } else {
+      startTurnTimer(() => doRoll(), Math.min(15, GameState.turnTimerSec || 15));
     }
   });
 }
@@ -573,11 +895,11 @@ async function showRemoteDiceCheckResult({ val, ok, threshold }) {
   resBox.textContent = `擲出 ${val} 點（需 ≥ ${threshold}）→ ${ok ? '✅ 判定成功！' : '❌ 判定失敗！'}`;
   resBox.classList.remove('hidden');
   if (ok) SoundFX.good(); else SoundFX.bad();
-  await sleep(1150);
+  await sleep(1100);
   modal.classList.add('hidden');
 }
 
-/* ==================== SIDE-EFFECT ROULETTE MODAL (DETERMINISTIC SYNC) ==================== */
+/* ==================== SIDE-EFFECT ROULETTE MODAL ==================== */
 function spinRouletteWheel(title, segments, forcedChosenIndex = null, fromRemote = false) {
   return new Promise((resolve) => {
     const modal = document.getElementById('roulette-modal');
@@ -652,7 +974,7 @@ function spinRouletteWheel(title, segments, forcedChosenIndex = null, fromRemote
     };
 
     const startTime = performance.now();
-    const dur = 2600;
+    const dur = 2500;
     let lastTickIdx = -1;
 
     const frame = (now) => {
@@ -667,15 +989,11 @@ function spinRouletteWheel(title, segments, forcedChosenIndex = null, fromRemote
         SoundFX.tick();
       }
 
-      if (t < 1) {
-        requestAnimationFrame(frame);
-      } else {
+      if (t < 1) requestAnimationFrame(frame);
+      else {
         resEl.textContent = `🎯 判定結果：【${chosen.label}】(${chosen.prob}%)`;
         if (chosen.type === 'safe') SoundFX.good(); else SoundFX.bad();
-        setTimeout(() => {
-          modal.classList.add('hidden');
-          resolve(chosen);
-        }, 1150);
+        setTimeout(() => { modal.classList.add('hidden'); resolve(chosen); }, 1100);
       }
     };
     requestAnimationFrame(frame);
@@ -710,8 +1028,9 @@ function closeInspector() {
   document.getElementById('inspector-modal').classList.add('hidden');
 }
 
-/* ==================== 5-TAB RULES TUTORIAL MODAL ==================== */
+/* ==================== 5-TAB RULES TUTORIAL MODAL (v2.0 UPDATED) ==================== */
 function openTutorialModal() {
+  closeMobileMenu();
   switchTutorialTab(0);
   document.getElementById('tutorial-modal').classList.remove('hidden');
   SoundFX.click();
@@ -734,44 +1053,39 @@ function switchTutorialTab(idx) {
     body.innerHTML = `
       <div class="glass-card rounded-2xl p-4 space-y-2">
         <div class="font-black text-emerald-600 dark:text-emerald-400 text-base">🎯 勝利目標：肥胖值 80% ➜ ≤ 10%</div>
-        <p class="font-bold text-sub">所有玩家起始肥胖值皆為 <b>80%</b>。率先將肥胖值降至 <b>10% 以下</b> 的玩家直接奪冠！若打滿總回合數，則由肥胖值最低者勝出（同分比健康度）。</p>
+        <p class="font-bold text-sub">所有玩家起始肥胖值 <b>80%</b>。率先降至 <b>≤ 10%</b> 直接奪冠！打滿總回合數則由最瘦者勝出（同分比健康度）。</p>
       </div>
-      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <div class="glass-card rounded-2xl p-3.5">
-          <div class="font-black text-main mb-1">🔄 嚴格回合制與全場事件</div>
-          <p class="text-xs font-bold text-sub leading-relaxed">所有參賽玩家都行動完才算 1 回合。每逢第 2、4、6… 回合初，會從 10 種突發事件池隨機觸發全場事件！</p>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+        <div class="glass-card rounded-2xl p-3">
+          <div class="font-black text-amber-600 dark:text-amber-400 mb-1">🎁 最後 2 回合・雙黃金寶箱逆轉期</div>
+          <p class="text-xs font-bold text-sub leading-relaxed">倒數 2 回合自動空降 <b>2 座黃金寶箱</b>！精準踩停立刻 -6% 肥胖、+1 健康、抽 1 卡（金幣模式 +4 🪙）。</p>
         </div>
-        <div class="glass-card rounded-2xl p-3.5">
-          <div class="font-black text-amber-600 dark:text-amber-400 mb-1">🎁 黃金寶箱 & ⚔️ 同格 PK</div>
-          <p class="text-xs font-bold text-sub leading-relaxed">僅在「最終落點」停在寶箱格或對手同格時觸發（經過不觸發）。PK 勝方瘦身並搶卡；每 2 點健康度讓 PK 點數 +1！</p>
+        <div class="glass-card rounded-2xl p-3">
+          <div class="font-black text-rose-600 dark:text-rose-400 mb-1">⚔️ 雙方手動按骰 PK</div>
+          <p class="text-xs font-bold text-sub leading-relaxed">最終落點與對手同格（非起點），由進攻方與防守方輪流親自按骰拚點（每 2 ❤️ +1 點），贏家瘦身並搶牌！</p>
         </div>
-        <div class="glass-card rounded-2xl p-3.5">
-          <div class="font-black text-orange-600 dark:text-orange-400 mb-1">🔥 燃脂連擊（P0 平衡封頂）</div>
-          <p class="text-xs font-bold text-sub leading-relaxed">連續達成主動減重會累積連擊：2 連擊額外 <b>-2%</b>、3 連擊起封頂額外 <b>-3%</b>。變胖或被請珍奶會中斷連擊。</p>
+        <div class="glass-card rounded-2xl p-3">
+          <div class="font-black text-orange-600 dark:text-orange-400 mb-1">🔥 燃脂連擊 & 🤮 虛弱不坐牢</div>
+          <p class="text-xs font-bold text-sub leading-relaxed">連擊 2 次 -2%、3 次起封頂 -3%；中噁心改為「虛弱 1 回合（禁卡＋限步 1＋藥效減半）」，保持全程參與感！</p>
         </div>
-        <div class="glass-card rounded-2xl p-3.5">
-          <div class="font-black text-rose-600 dark:text-rose-400 mb-1">🤮 不坐牢虛弱機制</div>
-          <p class="text-xs font-bold text-sub leading-relaxed">中噁心副作用不再強制跳過回合，而是改為「虛弱 1 回合」：本回禁卡、步數鎖定 1 格、持續藥效減半！</p>
+        <div class="glass-card rounded-2xl p-3">
+          <div class="font-black text-sky-600 dark:text-sky-400 mb-1">🪙 金幣經濟（可開關）& ⏱️ 倒數防掛機</div>
+          <p class="text-xs font-bold text-sub leading-relaxed">開啟金幣模式後，開局 10 🪙、過起點 +6 🪙，打針需花費 4～10 🪙（每個地塊皆保留 0 元免費選項防卡關）。</p>
         </div>
       </div>`;
   } else if (idx === 1) {
     body.innerHTML = `
-      <div class="glass-card rounded-2xl p-4 space-y-2">
-        <div class="font-black text-emerald-600 dark:text-emerald-400">💪 健康度複利階梯（上限 5 顆 ❤️）</div>
-        <ul class="text-xs font-bold text-sub space-y-1.5 list-disc pl-5">
-          <li><b>❤️ Lv 2：</b>每回合開始基礎代謝自動 <b>-2% 肥胖</b>；免疫停藥自然反彈。</li>
-          <li><b>❤️ Lv 3：</b>每回合自動 <b>-3%</b>；解鎖一次「⚡ 步數 ×2」；經過起點額外 -3%；無反彈時美食格自動免疫免擲骰！</li>
-          <li><b>❤️ Lv 4：</b>每回合自動 <b>-4%</b>；免疫宵夜吃播短影音事件。</li>
-          <li><b>❤️ Lv 5（滿級）：</b>每回合自動 <b>-5%</b>，所有主動減重效果 <b>×1.25 倍</b>！</li>
-        </ul>
+      <div class="glass-card rounded-2xl p-3.5 space-y-2">
+        <div class="font-black text-sky-600 dark:text-sky-400">🎭 4 大角色天賦（開局任選）</div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+          ${TALENTS.map(t => `<div class="bg-sub rounded-xl p-2"><div class="font-black text-main">${t.icon} ${t.name}</div><div class="font-bold text-sub mt-0.5">${t.desc}</div></div>`).join('')}
+        </div>
       </div>
-      <div class="glass-card rounded-2xl p-4 space-y-2">
-        <div class="font-black text-purple-600 dark:text-purple-400">💉 醫療診所三級瘦瘦針（藥效中鎖定防過量）</div>
-        <ul class="text-xs font-bold text-sub space-y-1.5 list-disc pl-5">
-          <li><b>溫和日打型：</b>立即 -7%｜25% 輕微胃脹氣（下回步數 -1）。</li>
-          <li><b>長效週打型 (GLP-1)：</b>未來 3 回合每回 -6%（共 -18%）｜35% 噁心虛弱（-1❤️）。</li>
-          <li><b>強效雙重型 (猛健樂)：</b>立即 -10%＋2 回各 -7%（共 -24%）｜45% 噁心虛弱 / 15% 視力模糊（2 回合 50% 機率倒退）。</li>
-          <li><b>⚠️ 停藥反彈期 & 代謝疲勞：</b>藥效結束若健康 &lt; 2，進入反彈期（每回自然 +2%、美食門檻 +1 且破功額外 +4%）；0 健康中副作用更會延長至 3 回合反彈！</li>
+      <div class="glass-card rounded-2xl p-3.5 space-y-1.5">
+        <div class="font-black text-emerald-600 dark:text-emerald-400">💪 健康複利 vs 💉 三級瘦瘦針</div>
+        <ul class="text-xs font-bold text-sub space-y-1 list-disc pl-5">
+          <li><b>❤️ Lv2～Lv5：</b>每回合基礎代謝自動 -2%～-5%；Lv3 解鎖「⚡步數×2」；Lv5 主動減重 ×1.25 倍。</li>
+          <li><b>💉 溫和/長效/猛健樂：</b>快速暴瘦但有 25%～60% 副作用風險，停藥且健康 &lt; 2 進入反彈期（每回自然 +2% 且美食懲罰加重）。</li>
         </ul>
       </div>`;
   } else if (idx === 2) {
@@ -788,12 +1102,12 @@ function switchTutorialTab(idx) {
       </div>`;
   } else if (idx === 3) {
     body.innerHTML = `
-      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
         ${ITEM_CARDS.map(c => `
-          <div class="glass-card rounded-2xl p-3 flex items-start gap-3">
-            <span class="text-3xl shrink-0">${c.icon}</span>
+          <div class="glass-card rounded-2xl p-2.5 flex items-start gap-2.5">
+            <span class="text-2xl sm:text-3xl shrink-0">${c.icon}</span>
             <div class="min-w-0">
-              <div class="flex items-center gap-1.5 flex-wrap">
+              <div class="flex items-center gap-1 flex-wrap">
                 <span class="text-xs font-black text-main">${c.name}</span>
                 <span class="chip chip-${c.tone}">${c.chip}</span>
               </div>
@@ -803,37 +1117,30 @@ function switchTutorialTab(idx) {
       </div>`;
   } else {
     body.innerHTML = `
-      <div class="glass-card rounded-2xl p-4 space-y-3 text-xs font-bold text-sub leading-relaxed">
-        <div class="text-base font-black text-emerald-600 dark:text-emerald-400">🚀 30 秒對戰快速上手</div>
-        <p>1️⃣ <b>線上開房對戰</b>：任一位玩家點「建立房間」取得 4 碼房號，朋友打開同一個網址輸入房號即可直接參戰（支援 2～6 人）。</p>
-        <p>2️⃣ <b>輪到你的回合時</b>：先決定要不要打 1 張道具卡（長按卡片可看詳情，點擊使用），再點「🎲 擲骰子」前進！</p>
-        <p>3️⃣ <b>3D 互動選角</b>：使用干擾或結盟卡時，直接在你的 3D 棋盤上點選對手角色或頭頂紅框名牌即可發動！</p>
-        <p>4️⃣ <b>長按地塊（桌機右鍵）</b>：隨時偷看前方格子功能，並自由切換 🦅 上帝視角 / 🆓 自由視角 / 🎥 跟隨視角。</p>
+      <div class="glass-card rounded-2xl p-4 space-y-2.5 text-xs font-bold text-sub leading-relaxed">
+        <div class="text-base font-black text-emerald-600 dark:text-emerald-400">🚀 30 秒對戰上手攻略</div>
+        <p>1️⃣ <b>選天賦＋開房／加 AI</b>：進房前選好你的角色天賦；人數不夠時房主可一鍵加入「健身狂／猛健樂／雙軌 AI」湊滿開打！</p>
+        <p>2️⃣ <b>出牌＋擲骰＋發表情</b>：輪到你時先點擊道具卡（長按看詳情），再點「🎲 擲骰子」；隨時可點「💬」在頭頂飄出嗆聲氣泡！</p>
+        <p>3️⃣ <b>3D 場上互動</b>：使用干擾／換位／偷牌卡時，直接在你的 3D 棋盤上點選發光對手；長按任一地塊隨時偷看規則！</p>
+        <p>4️⃣ <b>原班人馬再來一局</b>：賽後結算直接點「🔄 原班再來一局」，免重新輸入房號立刻換天賦再戰！</p>
       </div>`;
   }
 }
 
-/* ==================== GAME OVER REPORT MODAL (SYNCED) ==================== */
+/* ==================== GAME OVER REPORT MODAL (WITH REMATCH) ==================== */
 function showGameOverModal(winner, reason) {
   const payload = {
     winnerName: winner.name,
     winnerObesity: Math.round(winner.obesity),
     reason,
     players: GameState.players.map(pl => ({
-      id: pl.id,
-      name: pl.name,
-      colorHex: pl.colorHex,
-      obesity: Math.round(pl.obesity),
-      health: pl.health,
-      injectionsUsed: pl.injectionsUsed,
-      sideEffectsHit: pl.sideEffectsHit,
-      healthLossTotal: pl.healthLossTotal,
-      drugLossTotal: pl.drugLossTotal
+      id: pl.id, name: pl.name, colorHex: pl.colorHex, talent: pl.talent,
+      obesity: Math.round(pl.obesity), health: pl.health, coins: pl.coins,
+      injectionsUsed: pl.injectionsUsed, sideEffectsHit: pl.sideEffectsHit,
+      healthLossTotal: pl.healthLossTotal, drugLossTotal: pl.drugLossTotal
     }))
   };
-  if (NetworkAdapter.isHost()) {
-    NetworkAdapter.emitFX('gameOver', payload);
-  }
+  if (NetworkAdapter.isHost()) NetworkAdapter.emitFX('gameOver', payload);
   showGameOverModalFromData(payload);
 }
 
@@ -847,22 +1154,22 @@ function showGameOverModalFromData({ winnerName, winnerObesity, reason, players 
   document.getElementById('go-reason').textContent = reason;
 
   document.getElementById('go-awards').innerHTML = `
-    <div class="glass-card rounded-2xl p-3 text-center">
+    <div class="glass-card rounded-2xl p-2.5 text-center">
       <div class="text-2xl">🏆</div>
       <div class="text-[11px] font-black text-amber-600 dark:text-amber-400">最速瘦身獎</div>
-      <div class="text-sm font-black text-main mt-0.5">${winnerName}</div>
+      <div class="text-xs sm:text-sm font-black text-main mt-0.5 truncate">${winnerName}</div>
       <div class="text-[11px] font-bold text-sub">最終肥胖 ${winnerObesity}%</div>
     </div>
-    <div class="glass-card rounded-2xl p-3 text-center">
+    <div class="glass-card rounded-2xl p-2.5 text-center">
       <div class="text-2xl">❤️</div>
       <div class="text-[11px] font-black text-emerald-600 dark:text-emerald-400">最穩健代謝王</div>
-      <div class="text-sm font-black text-main mt-0.5">${bestHealth.name}</div>
-      <div class="text-[11px] font-bold text-sub">健康度 ${bestHealth.health}/5（復胖風險最低）</div>
+      <div class="text-xs sm:text-sm font-black text-main mt-0.5 truncate">${bestHealth.name}</div>
+      <div class="text-[11px] font-bold text-sub">健康度 ${bestHealth.health}/5</div>
     </div>
-    <div class="glass-card rounded-2xl p-3 text-center">
+    <div class="glass-card rounded-2xl p-2.5 text-center">
       <div class="text-2xl">💉</div>
       <div class="text-[11px] font-black text-purple-600 dark:text-purple-400">神農嚐百草獎</div>
-      <div class="text-sm font-black text-main mt-0.5">${mostDrug.name}</div>
+      <div class="text-xs sm:text-sm font-black text-main mt-0.5 truncate">${mostDrug.name}</div>
       <div class="text-[11px] font-bold text-sub">打針 ${mostDrug.injectionsUsed} 次・副作用 ${mostDrug.sideEffectsHit} 次</div>
     </div>`;
 
@@ -870,26 +1177,37 @@ function showGameOverModalFromData({ winnerName, winnerObesity, reason, players 
     const totalLoss = Math.max(1, pl.healthLossTotal + pl.drugLossTotal);
     const hPct = Math.round((pl.healthLossTotal / totalLoss) * 100);
     const dPct = 100 - hPct;
+    const tal = TALENTS.find(t => t.id === pl.talent) || TALENTS[0];
     return `
-      <div class="glass-card rounded-2xl p-3">
-        <div class="flex items-center justify-between gap-2 mb-1.5">
-          <div class="flex items-center gap-2">
+      <div class="glass-card rounded-2xl p-2.5">
+        <div class="flex items-center justify-between gap-2 mb-1">
+          <div class="flex items-center gap-1.5 min-w-0">
             <span class="text-sm font-black ${idx === 0 ? 'text-amber-500' : 'text-mute'}">#${idx + 1}</span>
-            <span class="w-3.5 h-3.5 rounded-full" style="background:${pl.colorHex}"></span>
-            <span class="text-sm font-black text-main">${pl.name}</span>
+            <span class="w-3 h-3 rounded-full shrink-0" style="background:${pl.colorHex}"></span>
+            <span class="text-xs sm:text-sm font-black text-main truncate">${pl.name} ${tal.icon}</span>
           </div>
-          <div class="flex items-center gap-2 text-xs font-black">
-            <span class="chip chip-bad">肥胖 ${pl.obesity}%</span>
-            <span class="chip chip-good">❤️ ${pl.health}/5</span>
+          <div class="flex items-center gap-1 text-xs font-black shrink-0">
+            <span class="chip chip-bad">${pl.obesity}%</span>
+            <span class="chip chip-good">❤️${pl.health}/5</span>
           </div>
         </div>
-        <div class="text-[11px] font-bold text-sub mb-1">減重貢獻比例：💪 健康 ${hPct}%（-${pl.healthLossTotal}%） vs 💉 藥物 ${dPct}%（-${pl.drugLossTotal}%）</div>
-        <div class="h-2.5 rounded-full overflow-hidden flex bg-slate-200 dark:bg-slate-700">
+        <div class="text-[11px] font-bold text-sub mb-1">減重貢獻：💪 健康 ${hPct}% (-${pl.healthLossTotal}%) vs 💉 藥物 ${dPct}% (-${pl.drugLossTotal}%)</div>
+        <div class="h-2 rounded-full overflow-hidden flex bg-slate-200 dark:bg-slate-700">
           <div style="width:${hPct}%; background:#10b981;"></div>
           <div style="width:${dPct}%; background:#a855f7;"></div>
         </div>
       </div>`;
   }).join('');
+
+  const rematchBtn = document.getElementById('btn-go-rematch');
+  const waitRematchHint = document.getElementById('go-wait-rematch');
+  if (NetworkAdapter.isClient()) {
+    rematchBtn?.classList.add('hidden');
+    waitRematchHint?.classList.remove('hidden');
+  } else {
+    rematchBtn?.classList.remove('hidden');
+    waitRematchHint?.classList.add('hidden');
+  }
 
   document.getElementById('gameover-modal').classList.remove('hidden');
 }

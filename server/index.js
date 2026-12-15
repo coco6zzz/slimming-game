@@ -1,7 +1,6 @@
 /* =====================================================================================
-   [SERVER ENTRY] Express + Socket.IO 線上多人對戰伺服器（純對戰統一畫面版）
-   - 所有玩家（包含房主）都開啟同一個網址 `/` 直接參戰
-   - 支援 Render.com 免費方案 / 本機 + Cloudflare Tunnel
+   [SERVER ENTRY] Express + Socket.IO 線上多人對戰伺服器（v2.0 全套升級版）
+   - 支援：2～6 人即時對戰、AI 電腦補位、角色天賦同步、可開關金幣經濟與倒數計時、快捷表情、原班再來一局
    ===================================================================================== */
 const path = require('path');
 const http = require('http');
@@ -18,11 +17,10 @@ const io = new Server(server, {
 app.use(express.static(path.join(__dirname, '..', 'public')));
 
 app.get('/health', (req, res) => {
-  res.json({ ok: true, rooms: roomManager.rooms.size, uptime: Math.round(process.uptime()) });
+  res.json({ ok: true, version: '2.0.0', rooms: roomManager.rooms.size, uptime: Math.round(process.uptime()) });
 });
 
 io.on('connection', (socket) => {
-  // 1. Create room (creator automatically becomes Seat #0 player)
   socket.on('room:create', (cfg, cb) => {
     const room = roomManager.createRoom(socket.id, cfg);
     socket.join(room.code);
@@ -31,9 +29,8 @@ io.on('connection', (socket) => {
     }
   });
 
-  // 2. Join room as Player #1..#5
-  socket.on('room:join', ({ code, name }, cb) => {
-    const res = roomManager.joinRoom(code, socket.id, { name });
+  socket.on('room:join', ({ code, name, talent }, cb) => {
+    const res = roomManager.joinRoom(code, socket.id, { name, talent });
     if (!res.ok) {
       if (typeof cb === 'function') cb(res);
       return;
@@ -46,22 +43,55 @@ io.on('connection', (socket) => {
     }
     io.to(room.code).emit('room:roster', roster);
 
-    // If reconnecting into an ongoing match, push latest snapshot immediately
     if (room.started && room.lastSnapshot) {
-      socket.emit('room:started', { roster, maxRounds: room.maxRounds, isReconnect: true });
+      socket.emit('room:started', {
+        roster,
+        maxRounds: room.maxRounds,
+        economyEnabled: room.economyEnabled,
+        turnTimerSec: room.turnTimerSec,
+        isReconnect: true
+      });
       socket.emit('game:state', { snapshot: room.lastSnapshot });
     }
   });
 
-  // 3. Host updates round count in lobby
-  socket.on('room:updateSettings', ({ code, maxRounds }) => {
+  socket.on('room:updateSettings', ({ code, maxRounds, economyEnabled, turnTimerSec }) => {
     const room = roomManager.getRoom(code);
     if (!room || room.hostSocketId !== socket.id || room.started) return;
-    room.maxRounds = Math.max(4, Math.min(20, Number(maxRounds) || 8));
+    if (typeof maxRounds !== 'undefined') room.maxRounds = Math.max(4, Math.min(20, Number(maxRounds) || 8));
+    if (typeof economyEnabled !== 'undefined') room.economyEnabled = Boolean(economyEnabled);
+    if (typeof turnTimerSec !== 'undefined') room.turnTimerSec = [0, 20, 25, 30].includes(Number(turnTimerSec)) ? Number(turnTimerSec) : 25;
     io.to(room.code).emit('room:roster', roomManager.getRosterPayload(room));
   });
 
-  // 4. Host starts the match
+  socket.on('room:setTalent', ({ code, talent }) => {
+    const room = roomManager.getRoom(code);
+    if (!room) return;
+    if (roomManager.updateTalent(room, socket.id, talent)) {
+      io.to(room.code).emit('room:roster', roomManager.getRosterPayload(room));
+    }
+  });
+
+  socket.on('room:addAI', ({ code, aiStyle }, cb) => {
+    const room = roomManager.getRoom(code);
+    if (!room || room.hostSocketId !== socket.id) return;
+    const res = roomManager.addAI(room, aiStyle);
+    if (typeof cb === 'function') cb(res);
+    if (res.ok) io.to(room.code).emit('room:roster', roomManager.getRosterPayload(room));
+  });
+
+  socket.on('room:removeAI', ({ code, seatId }) => {
+    const room = roomManager.getRoom(code);
+    if (!room || room.hostSocketId !== socket.id) return;
+    if (roomManager.removeAI(room, seatId)) {
+      const roster = roomManager.getRosterPayload(room);
+      io.to(room.code).emit('room:roster', roster);
+      room.players.forEach(p => {
+        if (!p.isAI && p.socketId) io.to(p.socketId).emit('room:seatAssigned', { mySeatId: p.seatId });
+      });
+    }
+  });
+
   socket.on('room:start', ({ code }, cb) => {
     const room = roomManager.getRoom(code);
     if (!room || room.hostSocketId !== socket.id) {
@@ -69,21 +99,36 @@ io.on('connection', (socket) => {
       return;
     }
     if (room.players.length < 2) {
-      if (typeof cb === 'function') cb({ ok: false, error: '至少需要 2 位玩家才能開始對戰！' });
+      if (typeof cb === 'function') cb({ ok: false, error: '至少需要 2 位玩家（或加入 1 位 AI 補位）才能開始！' });
       return;
     }
     room.started = true;
     const roster = roomManager.getRosterPayload(room);
-    io.to(room.code).emit('room:started', { roster, maxRounds: room.maxRounds, isReconnect: false });
+    io.to(room.code).emit('room:started', {
+      roster,
+      maxRounds: room.maxRounds,
+      economyEnabled: room.economyEnabled,
+      turnTimerSec: room.turnTimerSec,
+      isReconnect: false
+    });
     if (typeof cb === 'function') cb({ ok: true });
   });
 
-  // 5. Leave room manually
+  socket.on('room:rematch', ({ code }) => {
+    const room = roomManager.getRoom(code);
+    if (!room || room.hostSocketId !== socket.id) return;
+    roomManager.resetForRematch(room);
+    const roster = roomManager.getRosterPayload(room);
+    room.players.forEach(p => {
+      if (!p.isAI && p.socketId) io.to(p.socketId).emit('room:seatAssigned', { mySeatId: p.seatId });
+    });
+    io.to(room.code).emit('room:rematch', { roster });
+  });
+
   socket.on('room:leave', () => {
     handleLeave(socket.id);
   });
 
-  // 6. Host syncs authoritative state snapshot to all other players
   socket.on('host:syncState', ({ code, snapshot }) => {
     const room = roomManager.getRoom(code);
     if (!room || room.hostSocketId !== socket.id) return;
@@ -91,19 +136,26 @@ io.on('connection', (socket) => {
     socket.to(room.code).emit('game:state', { snapshot });
   });
 
-  // 7. Host broadcasts 3D FX / animations / modals / prompts to all other players
   socket.on('host:fx', ({ code, fxType, payload }) => {
     const room = roomManager.getRoom(code);
     if (!room || room.hostSocketId !== socket.id) return;
     socket.to(room.code).emit('game:fx', { fxType, payload });
   });
 
-  // 8. Any remote player sends verified action to Host
+  // Emotes can be sent by ANY player at ANY time!
+  socket.on('player:emote', ({ code, emoteId }) => {
+    const room = roomManager.getRoom(code);
+    if (!room || !room.started) return;
+    const seat = roomManager.findSeatBySocket(room, socket.id);
+    if (!seat) return;
+    io.to(room.code).emit('game:emote', { playerId: seat.seatId, emoteId });
+  });
+
   socket.on('player:action', ({ code, actionType, data }) => {
     const room = roomManager.getRoom(code);
     if (!room || !room.started) return;
     const seat = roomManager.findSeatBySocket(room, socket.id);
-    if (!seat) return; // Server-verified seat identity!
+    if (!seat) return;
     io.to(room.hostSocketId).emit('player:action', {
       playerId: seat.seatId,
       actionType,
@@ -111,7 +163,6 @@ io.on('connection', (socket) => {
     });
   });
 
-  // 9. Disconnect cleanup
   socket.on('disconnect', () => {
     handleLeave(socket.id);
   });
@@ -126,7 +177,7 @@ io.on('connection', (socket) => {
         io.to(ev.room.code).emit('room:roster', roster);
         if (ev.notifySeats) {
           ev.room.players.forEach(p => {
-            io.to(p.socketId).emit('room:seatAssigned', { mySeatId: p.seatId });
+            if (!p.isAI && p.socketId) io.to(p.socketId).emit('room:seatAssigned', { mySeatId: p.seatId });
           });
         }
       }
@@ -136,5 +187,5 @@ io.on('connection', (socket) => {
 
 const PORT = process.env.PORT || 3000;
 server.listen(PORT, '0.0.0.0', () => {
-  console.log(`🚀 瘦身大作戰（線上多人對戰版）已啟動：http://localhost:${PORT}`);
+  console.log(`🚀 瘦身大作戰 v2.0（線上多人對戰全套升級版）已啟動：http://localhost:${PORT}`);
 });

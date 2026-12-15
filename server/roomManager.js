@@ -1,6 +1,5 @@
 /* =====================================================================================
-   [SERVER MODULE] RoomManager — 純多人對戰房間管理（2～6 位玩家，無大螢幕/觀眾端）
-   - 房主本身即為玩家 #1，所有玩家皆使用同一個 3D 遊戲畫面參戰
+   [SERVER MODULE] RoomManager (v2.0) — 純多人對戰房間管理（2～6 人、支援 AI 補位/天賦/再來一局）
    ===================================================================================== */
 const SharedGameConfig = require('../public/shared/gameConfig');
 
@@ -17,15 +16,28 @@ class RoomManager {
     return code;
   }
 
-  createRoom(hostSocketId, { name = '', maxRounds = 8 } = {}) {
+  reindexSeats(room) {
+    room.players.forEach((p, idx) => {
+      const preset = SharedGameConfig.TEAM_PRESETS[idx];
+      p.seatId = idx;
+      p.color = preset.color;
+      p.colorHex = preset.colorHex;
+    });
+  }
+
+  createRoom(hostSocketId, { name = '', talent = 'coach', maxRounds = 8, economyEnabled = false, turnTimerSec = 25 } = {}) {
     const code = this.generateCode();
     const preset = SharedGameConfig.TEAM_PRESETS[0];
     const cleanName = (String(name || '').trim() || '玩家 1').slice(0, 12);
+    const validTalent = SharedGameConfig.TALENTS.some(t => t.id === talent) ? talent : 'coach';
+
     const room = {
       code,
       hostSocketId,
       started: false,
       maxRounds: Math.max(4, Math.min(20, Number(maxRounds) || 8)),
+      economyEnabled: Boolean(economyEnabled),
+      turnTimerSec: [0, 20, 25, 30].includes(Number(turnTimerSec)) ? Number(turnTimerSec) : 25,
       players: [
         {
           seatId: 0,
@@ -34,6 +46,9 @@ class RoomManager {
           short: cleanName.slice(0, 4),
           color: preset.color,
           colorHex: preset.colorHex,
+          talent: validTalent,
+          isAI: false,
+          aiStyle: null,
           connected: true
         }
       ],
@@ -49,14 +64,13 @@ class RoomManager {
   }
 
   findSeatBySocket(room, socketId) {
-    return room.players.find(p => p.socketId === socketId) || null;
+    return room.players.find(p => !p.isAI && p.socketId === socketId) || null;
   }
 
-  joinRoom(code, socketId, { name = '' } = {}) {
+  joinRoom(code, socketId, { name = '', talent = 'zen' } = {}) {
     const room = this.getRoom(code);
     if (!room) return { ok: false, error: '找不到此房號，請確認 4 碼數字是否正確' };
 
-    // Prevent duplicate join from same socket
     const existing = this.findSeatBySocket(room, socketId);
     if (existing) {
       existing.connected = true;
@@ -64,10 +78,10 @@ class RoomManager {
     }
 
     const cleanName = (String(name || '').trim()).slice(0, 12);
+    const validTalent = SharedGameConfig.TALENTS.some(t => t.id === talent) ? talent : 'zen';
 
-    // If game already started, allow reconnecting to a disconnected seat with same name
     if (room.started) {
-      const disconnectedSeat = room.players.find(p => !p.connected && (!cleanName || p.name === cleanName));
+      const disconnectedSeat = room.players.find(p => !p.isAI && !p.connected && (!cleanName || p.name === cleanName));
       if (disconnectedSeat) {
         disconnectedSeat.socketId = socketId;
         disconnectedSeat.connected = true;
@@ -91,10 +105,63 @@ class RoomManager {
       short: finalName.slice(0, 4),
       color: preset.color,
       colorHex: preset.colorHex,
+      talent: validTalent,
+      isAI: false,
+      aiStyle: null,
       connected: true
     });
 
     return { ok: true, room, mySeatId: seatId, reconnected: false };
+  }
+
+  addAI(room, aiStyle = 'hybrid') {
+    if (room.started) return { ok: false, error: '對戰已開始無法加入 AI' };
+    if (room.players.length >= 6) return { ok: false, error: '房間已滿（上限 6 位）' };
+    const profile = SharedGameConfig.AI_PROFILES.find(a => a.id === aiStyle) || SharedGameConfig.AI_PROFILES[2];
+    const seatId = room.players.length;
+    const preset = SharedGameConfig.TEAM_PRESETS[seatId];
+    const aiCount = room.players.filter(p => p.isAI).length + 1;
+    const name = `${profile.label}#${aiCount}`;
+
+    room.players.push({
+      seatId,
+      socketId: null,
+      name,
+      short: `AI${aiCount}`,
+      color: preset.color,
+      colorHex: preset.colorHex,
+      talent: profile.defaultTalent,
+      isAI: true,
+      aiStyle: profile.id,
+      connected: true
+    });
+    return { ok: true };
+  }
+
+  removeAI(room, seatId) {
+    if (room.started) return false;
+    const idx = room.players.findIndex(p => p.seatId === Number(seatId) && p.isAI);
+    if (idx === -1) return false;
+    room.players.splice(idx, 1);
+    this.reindexSeats(room);
+    return true;
+  }
+
+  updateTalent(room, socketId, talent) {
+    if (room.started) return false;
+    if (!SharedGameConfig.TALENTS.some(t => t.id === talent)) return false;
+    const seat = this.findSeatBySocket(room, socketId);
+    if (!seat) return false;
+    seat.talent = talent;
+    return true;
+  }
+
+  resetForRematch(room) {
+    room.started = false;
+    room.lastSnapshot = null;
+    // Remove permanently disconnected non-host humans before rematch
+    room.players = room.players.filter(p => p.seatId === 0 || p.isAI || p.connected);
+    this.reindexSeats(room);
   }
 
   getRosterPayload(room) {
@@ -102,12 +169,17 @@ class RoomManager {
       code: room.code,
       started: room.started,
       maxRounds: room.maxRounds,
+      economyEnabled: room.economyEnabled,
+      turnTimerSec: room.turnTimerSec,
       players: room.players.map(p => ({
         seatId: p.seatId,
         name: p.name,
         short: p.short,
         color: p.color,
         colorHex: p.colorHex,
+        talent: p.talent,
+        isAI: p.isAI,
+        aiStyle: p.aiStyle,
         connected: p.connected,
         isHost: p.seatId === 0
       }))
@@ -117,10 +189,9 @@ class RoomManager {
   leaveOrDisconnect(socketId) {
     const events = [];
     for (const [code, room] of this.rooms.entries()) {
-      const idx = room.players.findIndex(p => p.socketId === socketId);
+      const idx = room.players.findIndex(p => !p.isAI && p.socketId === socketId);
       if (idx === -1) continue;
 
-      // If host leaves, close room
       if (room.hostSocketId === socketId) {
         this.rooms.delete(code);
         events.push({ type: 'roomClosed', code, reason: '房主已離開房間，對戰結束' });
@@ -128,17 +199,10 @@ class RoomManager {
       }
 
       if (!room.started) {
-        // In waiting lobby: remove player and re-index seats cleanly
         room.players.splice(idx, 1);
-        room.players.forEach((p, newSeat) => {
-          const preset = SharedGameConfig.TEAM_PRESETS[newSeat];
-          p.seatId = newSeat;
-          p.color = preset.color;
-          p.colorHex = preset.colorHex;
-        });
+        this.reindexSeats(room);
         events.push({ type: 'rosterChanged', room, notifySeats: true });
       } else {
-        // In active match: keep seat so they can reconnect
         room.players[idx].connected = false;
         events.push({ type: 'rosterChanged', room, notifySeats: false });
       }

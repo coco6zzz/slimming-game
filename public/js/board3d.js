@@ -2,7 +2,8 @@
    [MODULE 4] Board3DView (Three.js 3D 微縮公園沙盤、VFX、視角控制與 3D 選角)
    ===================================================================================== */
 let tileCoords = [], tileMeshes = [], animatedProps = [];
-let dieMesh, activeRingMesh, skyDomeMesh, plazaRingMesh, chestMesh;
+let dieMesh, activeRingMesh, skyDomeMesh, plazaRingMesh, chestMeshes = [];
+let cameraShakeMag = 0;
 let cloudGroups = [], ambientSparkles = [], lampBulbs = [];
 let activeParticles = [], activeFloatSprites = [], activeShockwaves = [], activeBeams = [], activeProjectiles = [];
 let camSpherical = { radius: 29, theta: Math.PI * 0.25, phi: 0.88 };
@@ -140,19 +141,10 @@ function initThreeScene() {
   activeRingMesh.rotation.x = -Math.PI / 2; activeRingMesh.position.y = 0.36; activeRingMesh.visible = false;
   scene.add(activeRingMesh);
 
-  chestMesh = new THREE.Group();
-  const cBase = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.58, 0.72), new THREE.MeshStandardMaterial({ color: 0xf59e0b, metalness: 0.45, roughness: 0.3 }));
-  cBase.position.y = 0.3; cBase.castShadow = true;
-  const cLid = new THREE.Mesh(new THREE.BoxGeometry(1.02, 0.24, 0.78), new THREE.MeshStandardMaterial({ color: 0xfbbf24, metalness: 0.55, roughness: 0.25 }));
-  cLid.position.y = 0.68; cLid.castShadow = true;
-  const cBand = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.85, 0.82), new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xf59e0b, emissiveIntensity: 0.6 }));
-  cBand.position.y = 0.44;
-  const cHalo = new THREE.Mesh(new THREE.RingGeometry(0.75, 0.98, 24), new THREE.MeshBasicMaterial({ color: 0xfde047, side: THREE.DoubleSide, transparent: true, opacity: 0.85 }));
-  cHalo.rotation.x = -Math.PI / 2; cHalo.position.y = 0.04;
-  chestMesh.add(cBase, cLid, cBand, cHalo);
-  chestMesh.visible = false;
-  scene.add(chestMesh);
+  chestMeshes = [buildGoldenChestMesh(), buildGoldenChestMesh()];
+  chestMeshes.forEach(cm => { cm.visible = false; scene.add(cm); });
 
+  resetGodCamera(true);
   updateCameraFromSpherical();
   setupCanvasControls(renderer.domElement);
   window.addEventListener('resize', onWindowResize);
@@ -253,6 +245,20 @@ function build3DDie() {
   return m;
 }
 
+function buildGoldenChestMesh() {
+  const g = new THREE.Group();
+  const cBase = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.58, 0.72), new THREE.MeshStandardMaterial({ color: 0xf59e0b, metalness: 0.45, roughness: 0.3 }));
+  cBase.position.y = 0.3; cBase.castShadow = true;
+  const cLid = new THREE.Mesh(new THREE.BoxGeometry(1.02, 0.24, 0.78), new THREE.MeshStandardMaterial({ color: 0xfbbf24, metalness: 0.55, roughness: 0.25 }));
+  cLid.position.y = 0.68; cLid.castShadow = true;
+  const cBand = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.85, 0.82), new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xf59e0b, emissiveIntensity: 0.6 }));
+  cBand.position.y = 0.44;
+  const cHalo = new THREE.Mesh(new THREE.RingGeometry(0.75, 0.98, 24), new THREE.MeshBasicMaterial({ color: 0xfde047, side: THREE.DoubleSide, transparent: true, opacity: 0.85 }));
+  cHalo.rotation.x = -Math.PI / 2; cHalo.position.y = 0.04;
+  g.add(cBase, cLid, cBand, cHalo);
+  return g;
+}
+
 function createCharacterRig(colorHex, playerId) {
   const root = new THREE.Group();
   const matBody = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.45 });
@@ -283,9 +289,21 @@ function createCharacterRig(colorHex, playerId) {
   }
   dizzyGroup.position.y = 1.85; dizzyGroup.visible = false;
 
-  root.add(body, head, band, e1, e2, targetHalo, dizzyGroup);
+  const auraRing = new THREE.Mesh(
+    new THREE.RingGeometry(0.62, 0.76, 24),
+    new THREE.MeshBasicMaterial({ color: 0x34d399, side: THREE.DoubleSide, transparent: true, opacity: 0.72 })
+  );
+  auraRing.rotation.x = -Math.PI / 2; auraRing.position.y = 0.26; auraRing.visible = false;
+
+  const mirrorRing = new THREE.Mesh(
+    new THREE.TorusGeometry(0.68, 0.05, 8, 24),
+    new THREE.MeshBasicMaterial({ color: 0xc084fc, transparent: true, opacity: 0.85 })
+  );
+  mirrorRing.rotation.x = Math.PI / 2; mirrorRing.position.y = 0.95; mirrorRing.visible = false;
+
+  root.add(body, head, band, e1, e2, targetHalo, dizzyGroup, auraRing, mirrorRing);
   scene.add(root);
-  return { root, body, head, targetHalo, dizzyGroup };
+  return { root, body, head, targetHalo, dizzyGroup, auraRing, mirrorRing };
 }
 
 function getPlayerOffsetOnTile(id) {
@@ -294,18 +312,72 @@ function getPlayerOffsetOnTile(id) {
   return { x: o[0], z: o[1] };
 }
 
-function spawnGoldenChest(excludeTile = -1) {
-  const candidates = [];
-  for (let i = 1; i < 24; i++) if (i !== excludeTile) candidates.push(i);
-  const picked = candidates[Math.floor(Math.random() * candidates.length)];
-  GameState.chestTile = picked;
-  const coord = tileCoords[picked];
-  chestMesh.position.set(coord.x, 0.38, coord.z);
-  chestMesh.visible = true;
-  spawn3DParticles(new THREE.Vector3(coord.x, 0.5, coord.z), 0xfde047, 22, 0.14);
-  spawnShockwave(new THREE.Vector3(coord.x, 0.38, coord.z), 0xfbbf24);
-  if (NetworkAdapter.isHost()) NetworkAdapter.emitFX('chest', { chestTile: picked });
-  addBattleLog(`🎁 黃金寶箱空降於「#${picked} ${BOARD_TILES[picked].name}」！先踩先贏！`, 'warn');
+function syncChestMeshes(tileIds = [], highlightTile = -1) {
+  GameState.chestTiles = [...tileIds];
+  chestMeshes.forEach((cm, idx) => {
+    const tid = GameState.chestTiles[idx];
+    if (typeof tid === 'number' && tid >= 1 && tid < 24 && tileCoords[tid]) {
+      const coord = tileCoords[tid];
+      cm.position.set(coord.x, 0.38, coord.z);
+      cm.visible = true;
+      if (tid === highlightTile) {
+        spawn3DParticles(new THREE.Vector3(coord.x, 0.5, coord.z), 0xfde047, 22, 0.14);
+        spawnShockwave(new THREE.Vector3(coord.x, 0.38, coord.z), 0xfbbf24);
+      }
+    } else {
+      cm.visible = false;
+    }
+  });
+}
+
+function spawnGoldenChest(excludeTile = -1, targetCount = null) {
+  const desired = targetCount || (GameState.round >= GameState.maxRounds - 1 ? 2 : 1);
+  // Keep valid existing chests (excluding the one just opened)
+  const kept = GameState.chestTiles.filter(t => t !== excludeTile && t >= 1 && t < 24);
+  let newlySpawned = -1;
+  while (kept.length < desired) {
+    const candidates = [];
+    for (let i = 1; i < 24; i++) {
+      if (i !== excludeTile && !kept.includes(i)) candidates.push(i);
+    }
+    if (!candidates.length) break;
+    const picked = candidates[Math.floor(Math.random() * candidates.length)];
+    kept.push(picked);
+    newlySpawned = picked;
+    addBattleLog(`🎁 黃金寶箱空降於「#${picked} ${BOARD_TILES[picked].name}」！先踩先贏！`, 'warn');
+  }
+  syncChestMeshes(kept, newlySpawned);
+  if (NetworkAdapter.isHost()) {
+    NetworkAdapter.emitFX('chests', { chestTiles: kept, highlightTile: newlySpawned });
+  }
+}
+
+function triggerCameraShake(intensity = 0.35, fromRemote = false) {
+  cameraShakeMag = Math.max(cameraShakeMag, intensity);
+  if (!fromRemote && NetworkAdapter.isHost()) {
+    NetworkAdapter.emitFX('shake', { intensity });
+  }
+}
+
+function showPlayerEmoteBubble(playerId, emoteId) {
+  const p = GameState.players[playerId];
+  const em = EMOTES.find(e => e.id === emoteId);
+  if (!p || !em) return;
+  const layer = document.getElementById('nameplates-layer');
+  if (!layer) return;
+
+  const worldPos = p.rig.root.position.clone().add(new THREE.Vector3(0, 2.35, 0));
+  worldPos.project(camera);
+  if (worldPos.z >= 1) return;
+
+  const el = document.createElement('div');
+  el.className = 'emote-bubble';
+  el.textContent = `${em.icon} ${em.text}`;
+  el.style.left = ((worldPos.x * 0.5 + 0.5) * window.innerWidth) + 'px';
+  el.style.top  = ((-worldPos.y * 0.5 + 0.5) * window.innerHeight) + 'px';
+  layer.appendChild(el);
+  SoundFX.emote();
+  setTimeout(() => el.remove(), 2450);
 }
 
 function spawn3DParticles(origin, colorHex, count = 18, speed = 0.11) {
@@ -394,11 +466,19 @@ function zoomCameraBy(deltaRadius) {
   updateCameraFromSpherical();
 }
 
-function resetGodCamera() {
-  camSpherical = { radius: 29, theta: Math.PI * 0.25, phi: 0.88 };
+function getOptimalGodRadius() {
+  const aspect = window.innerWidth / Math.max(1, window.innerHeight);
+  if (aspect < 0.72) return 44;      // Narrow mobile portrait
+  if (aspect < 1.0)  return 37;      // Tablet portrait
+  if (aspect < 1.25) return 32;
+  return 29;                         // Desktop / landscape
+}
+
+function resetGodCamera(silent = false) {
+  camSpherical = { radius: getOptimalGodRadius(), theta: Math.PI * 0.25, phi: 0.88 };
   camTarget.set(0, 0, 0);
   updateCameraFromSpherical();
-  SoundFX.click();
+  if (!silent) SoundFX.click();
 }
 
 function toggleCameraMode() {
@@ -539,12 +619,13 @@ function inspectTileAtScreen(cx, cy) {
   const hereText = here.length
     ? `\n\n👥 目前停留玩家：${here.map(p => `${p.name} (${Math.round(p.obesity)}%)`).join('、')}`
     : '\n\n📍 目前此格無玩家停留。';
-  const chestNote = GameState.chestTile === tile.id ? '\n🎁 黃金寶箱正位於此格！最終落點停在此格即可開啟大獎！' : '';
+  const hasChest = GameState.chestTiles.includes(tile.id);
+  const chestNote = hasChest ? '\n🎁 黃金寶箱正位於此格！最終落點停在此格即可開啟大獎！' : '';
   const typeLabel = { start:'起點健檢格', daily:'日常補給格', sport:'運動健身格', food:'美食誘惑格', veggie:'健康飲食格', clinic:'醫療診所格', fate:'命運事件格' }[tile.type] || '棋盤地塊';
 
   openInspector({
     icon: tile.icon, type: `地塊 #${tile.id}・${typeLabel}`, title: tile.name,
-    chips: [{ text: `#${tile.id} 地塊`, tone: 'info' }, ...(GameState.chestTile === tile.id ? [{ text: '🎁 黃金寶箱所在地', tone: 'warn' }] : [])],
+    chips: [{ text: `#${tile.id} 地塊`, tone: 'info' }, ...(hasChest ? [{ text: '🎁 黃金寶箱所在地', tone: 'warn' }] : [])],
     body: tile.desc + chestNote + hereText,
     tip: '💡 提示：長按（或桌機右鍵）任一地塊皆可隨時查看規則；黃金寶箱與同格 PK 僅在「最終落點」停在該格時觸發。'
   });
@@ -718,6 +799,10 @@ function onWindowResize() {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
+  if (GameState.cameraMode === 'GOD') {
+    camSpherical.radius = getOptimalGodRadius();
+    updateCameraFromSpherical();
+  }
 }
 
 const clock = new THREE.Clock();
@@ -741,10 +826,12 @@ function animateLoop() {
     if (a.spin) a.mesh.rotation.y = t * 1.4;
   });
   if (plazaRingMesh) plazaRingMesh.rotation.z = -t * 0.6;
-  if (chestMesh && chestMesh.visible) {
-    chestMesh.rotation.y = t * 1.6;
-    chestMesh.position.y = 0.42 + Math.sin(t * 3.5) * 0.16;
-  }
+  chestMeshes.forEach((cm, idx) => {
+    if (cm && cm.visible) {
+      cm.rotation.y = t * 1.6 + idx * 1.2;
+      cm.position.y = 0.42 + Math.sin(t * 3.5 + idx) * 0.16;
+    }
+  });
   if (dieMesh && GameState.phase !== 'ROLLING') {
     dieMesh.position.y = 1.35 + Math.sin(t * 2.5) * 0.12;
     dieMesh.rotation.y += dt * 0.45;
@@ -772,6 +859,22 @@ function animateLoop() {
     if (p.rig.targetHalo.visible) {
       const s = 1 + Math.sin(t * 8) * 0.15;
       p.rig.targetHalo.scale.set(s, s, 1);
+    }
+    if (p.rig.auraRing) {
+      const showAura = p.health >= 4 || p.obesity <= 25;
+      p.rig.auraRing.visible = showAura;
+      if (showAura) {
+        p.rig.auraRing.material.color.setHex(p.obesity <= 25 ? 0xfacc15 : 0x34d399);
+        const as = 1 + Math.sin(t * 4.5 + p.id) * 0.12;
+        p.rig.auraRing.scale.set(as, as, 1);
+      }
+    }
+    if (p.rig.mirrorRing) {
+      p.rig.mirrorRing.visible = Boolean(p.mirrorShield);
+      if (p.mirrorShield) {
+        p.rig.mirrorRing.rotation.z = t * 3.2;
+        p.rig.mirrorRing.position.y = 0.92 + Math.sin(t * 4) * 0.12;
+      }
     }
 
     const worldPos = p.rig.root.position.clone().add(new THREE.Vector3(0, 2.25, 0));
@@ -822,6 +925,12 @@ function animateLoop() {
       pr.mesh.position.lerpVectors(pr.start, pr.end, pr.t);
       pr.mesh.position.y += Math.sin(pr.t * Math.PI) * 3.8;
     }
+  }
+  if (cameraShakeMag > 0.005) {
+    camera.position.x += (Math.random() - 0.5) * cameraShakeMag;
+    camera.position.y += (Math.random() - 0.5) * cameraShakeMag;
+    cameraShakeMag *= 0.86;
+    if (cameraShakeMag <= 0.005) { cameraShakeMag = 0; updateCameraFromSpherical(); }
   }
   renderer.render(scene, camera);
 }

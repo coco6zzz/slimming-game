@@ -1,7 +1,8 @@
 /* =====================================================================================
-   [MODULE 7] DevTools (開發者除錯抽屜與自動化巡檢工具)
+   [MODULE 7] DevTools (v2.0 單機開發者除錯抽屜與自動化巡檢工具)
    ===================================================================================== */
 function toggleDevDrawer() {
+  closeMobileMenu();
   document.getElementById('dev-drawer').classList.toggle('hidden');
   SoundFX.click();
 }
@@ -14,7 +15,6 @@ function initDevPanel() {
         ${t.icon}#${t.id}
       </button>`).join('');
   }
-
   const fatesGrid = document.getElementById('dev-fates-grid');
   if (fatesGrid) {
     fatesGrid.innerHTML = FATE_EVENTS.map((ev, idx) => `
@@ -22,7 +22,6 @@ function initDevPanel() {
         ${ev.icon} ${ev.title.slice(0, 6)}
       </button>`).join('');
   }
-
   const cardsList = document.getElementById('dev-cards-list');
   if (cardsList) {
     cardsList.innerHTML = ITEM_CARDS.map((c, idx) => `
@@ -90,9 +89,7 @@ function devJumpToLastPlayer() {
   updateHUD();
 }
 
-async function devTriggerGlobalEvent() {
-  await triggerRandomGlobalEvent();
-}
+async function devTriggerGlobalEvent() { await triggerRandomGlobalEvent(); }
 
 async function devTestPK() {
   const p = GameState.players[GameState.activeIdx];
@@ -109,13 +106,13 @@ function devApplyWeakness() {
 }
 
 function devRespawnChest() {
-  spawnGoldenChest(GameState.chestTile);
+  spawnGoldenChest(-1, 2);
 }
 
 function devClearStatuses() {
   const p = GameState.players[GameState.activeIdx];
   if (!p) return;
-  p.weakTurns = 0; p.weakActiveThisTurn = 0; p.blurredTurns = 0;
+  p.weakTurns = 0; p.weakActiveThisTurn = false; p.blurredTurns = 0;
   p.reboundTurns = 0; p.dotTurns = 0; p.stepMod = 0;
   addBattleLog(`🧹 [除錯] 已清除【${p.name}】所有異常與持續狀態`, 'good');
   updateHUD();
@@ -141,7 +138,8 @@ async function devTriggerFate(idx) {
 function devGiveCard(idx) {
   const p = GameState.players[GameState.activeIdx];
   if (!p || !ITEM_CARDS[idx]) return;
-  if (p.cards.length >= 3) p.cards.shift();
+  const lim = getMaxCards(p);
+  if (p.cards.length >= lim) p.cards.shift();
   p.cards.push({ ...ITEM_CARDS[idx] });
   addBattleLog(`🛠️ [除錯] 塞入「${ITEM_CARDS[idx].icon}${ITEM_CARDS[idx].name}」給【${p.name}】`, 'info');
   SoundFX.click();
@@ -151,14 +149,13 @@ function devGiveCard(idx) {
 function runAutoSmokeTest() {
   const checks = [
     ['24 格棋盤設定完整', BOARD_TILES.length === 24],
-    ['10 種道具卡設定完整', ITEM_CARDS.length === 10],
-    ['18 種命運事件完整', FATE_EVENTS.length === 18],
-    ['10 種全場突發事件完整', GLOBAL_EVENTS.length === 10],
-    ['初始肥胖=80 / 勝利=10', SharedGameConfig.INITIAL_OBESITY === 80 && SharedGameConfig.WIN_OBESITY === 10],
-    ['P0 連擊封頂=-3 / Lv5=1.25x', SharedGameConfig.COMBO_BONUS_MAX === -3 && SharedGameConfig.LV5_HEALTH_MULTIPLIER === 1.25],
-    ['3D 場景與骰子載入', Boolean(scene && camera && renderer && dieMesh && chestMesh)],
-    ['黃金寶箱已生成', GameState.chestTile >= 1 && GameState.chestTile < 24],
-    ['核心函式已定義', typeof checkWinCondition === 'function' && typeof endTurnAndAdvance === 'function' && typeof presentEventModal === 'function']
+    ['13 種道具卡（含反彈鏡/換位/偷牌）', ITEM_CARDS.length === 13],
+    ['4 大角色天賦 & 3 種 AI 流派', TALENTS.length === 4 && AI_PROFILES.length === 3],
+    ['8 種快捷表情彈幕', EMOTES.length === 8],
+    ['18 命運 + 10 全場突發事件', FATE_EVENTS.length === 18 && GLOBAL_EVENTS.length === 10],
+    ['3D 場景/骰子/雙黃金寶箱就緒', Boolean(scene && camera && renderer && dieMesh && chestMeshes.length === 2)],
+    ['黃金寶箱已生成', GameState.chestTiles.length >= 1],
+    ['雙人手動 PK / 計時器 / AI 引擎就緒', typeof runInteractivePKModal === 'function' && typeof startTurnTimer === 'function' && typeof AIEngine === 'object']
   ];
   const out = checks.map(([name, ok]) => `${ok ? '[PASS]' : '[FAIL]'} ${name}`).join('\n');
   document.getElementById('dev-smoke-out').textContent = out;

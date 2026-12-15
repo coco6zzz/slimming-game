@@ -1,5 +1,5 @@
 /* =====================================================================================
-   [MODULE 3] SoundEngine (Web Audio API 音效與輕快 BGM 引擎)
+   [MODULE 3] SoundEngine (v2.0 Web Audio API 音效與輕快 BGM 引擎)
    ===================================================================================== */
 const SoundFX = (() => {
   let ctx = null, comp = null, bgmTimer = null, muted = false, bgmStep = 0;
@@ -36,14 +36,15 @@ const SoundFX = (() => {
     bgmTimer = setInterval(() => {
       if (muted || !ctx || ctx.state !== 'running') return;
       const idx = bgmStep % melody.length;
-      tone(melody[idx], 0.22, 'triangle', 0.045);
-      if (idx % 2 === 0) tone(bass[idx], 0.35, 'sine', 0.05);
+      tone(melody[idx], 0.22, 'triangle', 0.042);
+      if (idx % 2 === 0) tone(bass[idx], 0.35, 'sine', 0.046);
       bgmStep++;
     }, 360);
   };
   return {
     init: () => { ensure(); startBGM(); },
     toggleMute: () => { muted = !muted; return muted; },
+    isMuted: () => muted,
     click: () => tone(620, 0.07, 'triangle', 0.14, 0, 760),
     hop: () => tone(340, 0.12, 'sine', 0.16, 0, 580),
     roll: () => { for (let i = 0; i < 6; i++) tone(260 + Math.random() * 380, 0.06, 'square', 0.07, i * 0.075); },
@@ -51,7 +52,11 @@ const SoundFX = (() => {
     bad: () => { tone(310, 0.18, 'sawtooth', 0.14, 0, 220); tone(210, 0.28, 'sawtooth', 0.14, 0.16, 140); },
     coin: () => { tone(987.77, 0.09, 'sine', 0.16, 0); tone(1318.5, 0.22, 'sine', 0.18, 0.08); },
     inject: () => { tone(280, 0.35, 'sawtooth', 0.14, 0, 920); tone(560, 0.25, 'triangle', 0.12, 0.2, 1180); },
+    mirror: () => { tone(740, 0.12, 'sine', 0.18, 0, 1480); tone(1108, 0.18, 'triangle', 0.18, 0.08, 1760); },
+    pkClash: () => { tone(220, 0.16, 'sawtooth', 0.18, 0, 440); tone(440, 0.22, 'square', 0.14, 0.1, 660); },
+    emote: () => { tone(660, 0.08, 'sine', 0.15, 0, 990); },
     tick: () => tone(880, 0.035, 'square', 0.09),
+    urgentTick: () => tone(1046.5, 0.055, 'triangle', 0.12),
     broadcast: () => { tone(587.33, 0.1, 'triangle', 0.15, 0); tone(880, 0.18, 'triangle', 0.16, 0.08); },
     victory: () => { [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((f, i) => tone(f, 0.26, 'triangle', 0.2, i * 0.1)); }
   };
@@ -59,12 +64,16 @@ const SoundFX = (() => {
 
 function toggleSound() {
   const m = SoundFX.toggleMute();
-  document.getElementById('btn-sound').textContent = m ? '🔇' : '🔊';
+  document.querySelectorAll('.sound-toggle-btn').forEach(el => {
+    el.textContent = m ? '🔇' : '🔊';
+  });
   if (!m) SoundFX.click();
 }
 function toggleTheme() {
   const isDark = document.documentElement.classList.toggle('dark');
-  document.getElementById('btn-theme').textContent = isDark ? '🌙' : '☀️';
+  document.querySelectorAll('.theme-toggle-btn').forEach(el => {
+    el.textContent = isDark ? '🌙' : '☀️';
+  });
   updateSkyTheme(isDark);
   SoundFX.click();
 }

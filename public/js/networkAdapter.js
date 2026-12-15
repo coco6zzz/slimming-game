@@ -1,10 +1,7 @@
 /* =====================================================================================
-   [MODULE 2] NetworkAdapter (純線上多人對戰 + 單機輪流 雙模同步層)
-   - 無大螢幕/遙控器之分：所有玩家皆在同一個 3D 遊戲畫面即時對戰！
-   - 支援三種角色：
-     * LOCAL         : 單機輪流對戰（本機操作所有角色）
-     * ONLINE_HOST   : 線上房主玩家（玩家 #1，同樣正常參戰並同步動畫與狀態給全房）
-     * ONLINE_CLIENT : 線上參戰玩家（玩家 #2～#6，完整播放 3D 動畫並於自己回合直接操作）
+   [MODULE 2] NetworkAdapter (v2.0 純線上多人對戰 + 單機輪流 雙模同步層)
+   - 支援：線上開房/加入、AI 電腦補位、角色天賦同步、金幣經濟與倒數計時設定、
+           快捷表情廣播、雙黃金寶箱同步、手動雙人 PK、原班人馬再來一局
    ===================================================================================== */
 const NetworkAdapter = (() => {
   let mode = 'LOCAL'; // 'LOCAL' | 'ONLINE_HOST' | 'ONLINE_CLIENT'
@@ -14,6 +11,7 @@ const NetworkAdapter = (() => {
   let currentRoster = null;
   let serverAvailable = false;
   let activePromptHandler = null;
+  let mySelectedTalent = 'coach';
   const hoppingSet = new Set();
 
   function loadSocketScript() {
@@ -45,7 +43,7 @@ const NetworkAdapter = (() => {
       switchLobbyTab('online');
     } else {
       if (banner) {
-        banner.textContent = '💻 目前為離線單機開啟（部署 Node.js 伺服器後即可開啟線上多人對戰）';
+        banner.textContent = '💻 目前為離線單機模式（部署 Node.js 伺服器後即可開啟線上多人對戰）';
         banner.className = 'text-xs font-black text-amber-600 dark:text-amber-400';
       }
       switchLobbyTab('local');
@@ -60,6 +58,20 @@ const NetworkAdapter = (() => {
     return socket;
   }
 
+  function setMyEntryTalent(talentId) {
+    mySelectedTalent = talentId;
+    document.querySelectorAll('.entry-talent-btn').forEach(b => {
+      const act = b.dataset.tid === talentId;
+      b.className = act
+        ? 'entry-talent-btn btn-game p-2 rounded-xl border-2 border-emerald-500 bg-emerald-50 dark:bg-emerald-900/35 text-left'
+        : 'entry-talent-btn btn-game p-2 rounded-xl glass-card border-2 border-transparent text-left';
+    });
+    if (mode !== 'LOCAL' && socket && roomCode && GameState.phase === 'SETUP') {
+      socket.emit('room:setTalent', { code: roomCode, talent: talentId });
+    }
+    SoundFX.click();
+  }
+
   function createRoom() {
     if (!serverAvailable) {
       alert('目前未連上線上伺服器，請先啟動 npm start 或部署至 Render 後再建立線上房間！');
@@ -68,7 +80,13 @@ const NetworkAdapter = (() => {
     SoundFX.init();
     const name = (document.getElementById('online-nickname')?.value || '').trim() || '玩家 1';
     const sock = ensureSocket();
-    sock.emit('room:create', { name, maxRounds: GameState.maxRounds }, (res) => {
+    sock.emit('room:create', {
+      name,
+      talent: mySelectedTalent,
+      maxRounds: GameState.maxRounds,
+      economyEnabled: GameState.economyEnabled,
+      turnTimerSec: GameState.turnTimerSec
+    }, (res) => {
       if (!res || !res.ok) {
         showLobbyError(res?.error || '建立房間失敗');
         return;
@@ -95,7 +113,7 @@ const NetworkAdapter = (() => {
       return;
     }
     const sock = ensureSocket();
-    sock.emit('room:join', { code, name }, (res) => {
+    sock.emit('room:join', { code, name, talent: mySelectedTalent }, (res) => {
       if (!res || !res.ok) {
         showLobbyError(res?.error || '加入房間失敗');
         return;
@@ -110,9 +128,7 @@ const NetworkAdapter = (() => {
   }
 
   function leaveRoom() {
-    if (socket && roomCode) {
-      socket.emit('room:leave');
-    }
+    if (socket && roomCode) socket.emit('room:leave');
     mode = 'LOCAL';
     roomCode = null;
     mySeatId = null;
@@ -122,19 +138,56 @@ const NetworkAdapter = (() => {
     SoundFX.click();
   }
 
-  function updateOnlineRounds(maxRounds) {
+  function updateOnlineSettings() {
     if (mode === 'ONLINE_HOST' && socket && roomCode) {
-      socket.emit('room:updateSettings', { code: roomCode, maxRounds });
+      socket.emit('room:updateSettings', {
+        code: roomCode,
+        maxRounds: GameState.maxRounds,
+        economyEnabled: GameState.economyEnabled,
+        turnTimerSec: GameState.turnTimerSec
+      });
     }
+  }
+
+  function addAIBot(aiStyle) {
+    if (mode !== 'ONLINE_HOST' || !socket || !roomCode) return;
+    socket.emit('room:addAI', { code: roomCode, aiStyle }, (res) => {
+      if (res && !res.ok) showLobbyError(res.error);
+      else SoundFX.click();
+    });
+  }
+
+  function removeAIBot(seatId) {
+    if (mode !== 'ONLINE_HOST' || !socket || !roomCode) return;
+    socket.emit('room:removeAI', { code: roomCode, seatId });
+    SoundFX.click();
   }
 
   function startOnlineMatch() {
     if (mode !== 'ONLINE_HOST' || !socket || !roomCode) return;
     socket.emit('room:start', { code: roomCode }, (res) => {
-      if (!res || !res.ok) {
-        showLobbyError(res?.error || '無法開始對戰');
-      }
+      if (!res || !res.ok) showLobbyError(res?.error || '無法開始對戰');
     });
+  }
+
+  function requestRematch() {
+    if (mode === 'ONLINE_HOST' && socket && roomCode) {
+      socket.emit('room:rematch', { code: roomCode });
+      SoundFX.click();
+    } else if (mode === 'LOCAL') {
+      resetToLocalLobby();
+    }
+  }
+
+  function sendEmote(emoteId) {
+    if (mode === 'LOCAL') {
+      const p = GameState.players[GameState.activeIdx];
+      if (p) showPlayerEmoteBubble(p.id, emoteId);
+      return;
+    }
+    if (socket && roomCode) {
+      socket.emit('player:emote', { code: roomCode, emoteId });
+    }
   }
 
   function copyInviteLink() {
@@ -173,25 +226,71 @@ const NetworkAdapter = (() => {
     if (qr) qr.src = `https://api.qrserver.com/v1/create-qr-code/?size=144x144&data=${encodeURIComponent(inviteUrl)}`;
 
     document.getElementById('wait-rounds-val').textContent = currentRoster.maxRounds;
+    const ecoText = currentRoster.economyEnabled ? '🪙 金幣經濟：開' : '🪙 金幣經濟：關';
+    const tmrText = currentRoster.turnTimerSec > 0 ? `⏱️ 限時 ${currentRoster.turnTimerSec}秒` : '⏱️ 不限時';
+    const summaryEl = document.getElementById('wait-rules-summary');
+    if (summaryEl) summaryEl.textContent = `${currentRoster.maxRounds} 回合・${ecoText}・${tmrText}`;
+
+    // Sync host settings controls
+    const ecoBtn = document.getElementById('wait-btn-eco');
+    if (ecoBtn) {
+      ecoBtn.textContent = currentRoster.economyEnabled ? '🪙 金幣：開' : '🪙 金幣：關';
+      ecoBtn.className = currentRoster.economyEnabled
+        ? 'btn-game px-2.5 py-1 rounded-xl bg-amber-500 text-white text-xs font-black'
+        : 'btn-game px-2.5 py-1 rounded-xl glass-card text-sub text-xs font-black';
+    }
+    document.querySelectorAll('.wait-tmr-btn').forEach(b => {
+      const act = Number(b.dataset.tmr) === currentRoster.turnTimerSec;
+      b.className = act
+        ? 'wait-tmr-btn btn-game px-2 py-1 rounded-lg bg-emerald-500 text-white text-[11px] font-black'
+        : 'wait-tmr-btn btn-game px-2 py-1 rounded-lg glass-card text-sub text-[11px] font-black';
+    });
+
+    const isHost = mode === 'ONLINE_HOST';
     const listEl = document.getElementById('wait-players-list');
     listEl.innerHTML = currentRoster.players.map(pl => {
-      const isMe = pl.seatId === mySeatId;
+      const isMe = !pl.isAI && pl.seatId === mySeatId;
+      const tal = TALENTS.find(t => t.id === pl.talent) || TALENTS[0];
       return `
-        <div class="flex items-center justify-between gap-2 bg-sub border bd-main rounded-xl px-3 py-2 ${isMe ? 'ring-2 ring-emerald-500' : ''}">
+        <div class="flex items-center justify-between gap-2 bg-sub border bd-main rounded-xl px-2.5 py-2 ${isMe ? 'ring-2 ring-emerald-500' : ''}">
           <div class="flex items-center gap-2 min-w-0">
             <span class="w-3.5 h-3.5 rounded-full shrink-0" style="background:${pl.colorHex}"></span>
-            <span class="text-xs font-black text-main truncate">${pl.name}</span>
-            ${pl.isHost ? '<span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-300 text-[10px] font-black">👑房主</span>' : ''}
-            ${isMe ? '<span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-300 text-[10px] font-black">⭐你</span>' : ''}
+            <div class="min-w-0">
+              <div class="flex items-center gap-1 flex-wrap">
+                <span class="text-xs font-black text-main truncate">${pl.name}</span>
+                ${pl.isHost ? '<span class="px-1 py-0.5 rounded bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-300 text-[9px] font-black">👑房主</span>' : ''}
+                ${isMe ? '<span class="px-1 py-0.5 rounded bg-emerald-100 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-300 text-[9px] font-black">⭐你</span>' : ''}
+              </div>
+              <div class="text-[10px] font-bold text-sub">${tal.icon} ${tal.name}（${tal.short}）</div>
+            </div>
           </div>
-          <span class="text-[11px] font-black ${pl.connected ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-500'}">${pl.connected ? '● 已就緒' : '○ 斷線'}</span>
+          <div class="shrink-0 flex items-center gap-1">
+            ${(isHost && pl.isAI)
+              ? `<button onclick="NetworkAdapter.removeAIBot(${pl.seatId})" class="btn-game px-2 py-1 rounded-lg bg-rose-100 text-rose-700 dark:bg-rose-900/50 dark:text-rose-300 text-[10px] font-black">移除</button>`
+              : `<span class="text-[10px] font-black ${pl.connected ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-500'}">${pl.isAI ? '🤖AI' : (pl.connected ? '●就緒' : '○斷線')}</span>`
+            }
+          </div>
         </div>`;
     }).join('');
+
+    // Render my talent selector inside waiting room so everyone can switch before start
+    const myPlayer = currentRoster.players.find(p => !p.isAI && p.seatId === mySeatId);
+    const myTal = myPlayer ? myPlayer.talent : mySelectedTalent;
+    const talWrap = document.getElementById('wait-my-talent-grid');
+    if (talWrap) {
+      talWrap.innerHTML = TALENTS.map(t => {
+        const act = t.id === myTal;
+        return `
+          <button onclick="NetworkAdapter.setMyEntryTalent('${t.id}')" class="btn-game p-2 rounded-xl border-2 text-left ${act ? 'border-emerald-500 bg-emerald-50 dark:bg-emerald-900/35' : 'glass-card border-transparent'}">
+            <div class="text-xs font-black text-main">${t.icon} ${t.name}</div>
+            <div class="text-[10px] font-bold text-sub mt-0.5">${t.short}</div>
+          </button>`;
+      }).join('');
+    }
 
     const countEl = document.getElementById('wait-player-count');
     if (countEl) countEl.textContent = `${currentRoster.players.length} / 6 人`;
 
-    const isHost = mode === 'ONLINE_HOST';
     document.getElementById('wait-host-controls')?.classList.toggle('hidden', !isHost);
     document.getElementById('wait-guest-notice')?.classList.toggle('hidden', isHost);
 
@@ -199,7 +298,7 @@ const NetworkAdapter = (() => {
     if (startBtn) {
       startBtn.disabled = currentRoster.players.length < 2;
       startBtn.textContent = currentRoster.players.length < 2
-        ? '⏳ 等待至少第 2 位玩家加入…'
+        ? '⏳ 等待第 2 位玩家加入（或先點上方加入 AI 補位）'
         : `🚀 開始 ${currentRoster.players.length} 人線上對戰！`;
     }
   }
@@ -210,7 +309,6 @@ const NetworkAdapter = (() => {
       if (GameState.phase === 'SETUP') {
         renderWaitingRoom();
       } else {
-        // Update connection indicators if in match
         roster.players.forEach(rp => {
           const p = GameState.players[rp.seatId];
           if (p) p.connected = rp.connected;
@@ -224,10 +322,17 @@ const NetworkAdapter = (() => {
       if (GameState.phase === 'SETUP') renderWaitingRoom();
     });
 
-    socket.on('room:started', ({ roster, maxRounds, isReconnect }) => {
+    socket.on('room:started', ({ roster, maxRounds, economyEnabled, turnTimerSec, isReconnect }) => {
       currentRoster = roster;
       GameState.maxRounds = maxRounds;
+      GameState.economyEnabled = Boolean(economyEnabled);
+      GameState.turnTimerSec = Number(turnTimerSec) || 0;
       startOnlineGameScene(roster.players, mode === 'ONLINE_HOST', isReconnect);
+    });
+
+    socket.on('room:rematch', ({ roster }) => {
+      currentRoster = roster;
+      returnToOnlineWaitingRoom();
     });
 
     socket.on('room:closed', ({ reason }) => {
@@ -235,19 +340,20 @@ const NetworkAdapter = (() => {
       location.reload();
     });
 
-    // Host receives verified actions from remote players
+    socket.on('game:emote', ({ playerId, emoteId }) => {
+      showPlayerEmoteBubble(playerId, emoteId);
+    });
+
     socket.on('player:action', (payload) => {
       if (mode !== 'ONLINE_HOST') return;
       handleHostReceiveAction(payload);
     });
 
-    // Clients receive authoritative state snapshot
     socket.on('game:state', ({ snapshot }) => {
       if (mode !== 'ONLINE_CLIENT' || !snapshot) return;
       applySnapshotOnClient(snapshot);
     });
 
-    // Clients receive live 3D FX & interactive modal events
     socket.on('game:fx', ({ fxType, payload }) => {
       if (mode !== 'ONLINE_CLIENT') return;
       handleClientFX(fxType, payload);
@@ -261,7 +367,10 @@ const NetworkAdapter = (() => {
       maxRounds: state.maxRounds,
       activeIdx: state.activeIdx,
       phase: state.phase,
-      chestTile: state.chestTile,
+      chestTiles: [...state.chestTiles],
+      economyEnabled: state.economyEnabled,
+      turnTimerSec: state.turnTimerSec,
+      timerRemaining: state.timerRemaining,
       doubleStepActive: state.doubleStepActive,
       cardUsedThisTurn: state.cardUsedThisTurn,
       players: state.players.map(p => ({
@@ -270,9 +379,13 @@ const NetworkAdapter = (() => {
         short: p.short,
         color: p.color,
         colorHex: p.colorHex,
+        talent: p.talent,
+        isAI: p.isAI,
+        aiStyle: p.aiStyle,
         tile: p.tile,
         obesity: Math.round(p.obesity),
         health: p.health,
+        coins: p.coins,
         combo: p.combo,
         dotTurns: p.dotTurns,
         dotAmount: p.dotAmount,
@@ -284,6 +397,7 @@ const NetworkAdapter = (() => {
         stepMod: p.stepMod,
         sideEffectShield: p.sideEffectShield,
         foodShield: p.foodShield,
+        mirrorShield: p.mirrorShield,
         doubleStepUsed: p.doubleStepUsed,
         injectionsUsed: p.injectionsUsed,
         sideEffectsHit: p.sideEffectsHit,
@@ -332,7 +446,7 @@ const NetworkAdapter = (() => {
     if (playerId !== GameState.activeIdx) return;
 
     const p = GameState.players[GameState.activeIdx];
-    if (!p) return;
+    if (!p || p.isAI) return;
 
     if (actionType === 'roll') {
       handleRollClick(true);
@@ -354,16 +468,14 @@ const NetworkAdapter = (() => {
     GameState.maxRounds = snap.maxRounds;
     GameState.activeIdx = snap.activeIdx;
     GameState.phase = snap.phase;
+    GameState.economyEnabled = Boolean(snap.economyEnabled);
+    GameState.turnTimerSec = Number(snap.turnTimerSec) || 0;
+    GameState.timerRemaining = Number(snap.timerRemaining) || 0;
     GameState.doubleStepActive = snap.doubleStepActive;
     GameState.cardUsedThisTurn = snap.cardUsedThisTurn;
 
-    if (snap.chestTile !== GameState.chestTile && snap.chestTile >= 1 && tileCoords[snap.chestTile]) {
-      GameState.chestTile = snap.chestTile;
-      const cc = tileCoords[snap.chestTile];
-      if (chestMesh) {
-        chestMesh.position.set(cc.x, 0.38, cc.z);
-        chestMesh.visible = true;
-      }
+    if (Array.isArray(snap.chestTiles)) {
+      syncChestMeshes(snap.chestTiles);
     }
 
     snap.players.forEach((sp, i) => {
@@ -381,6 +493,7 @@ const NetworkAdapter = (() => {
     });
 
     updateHUD();
+    renderTimerBadge(GameState.timerRemaining);
   }
 
   async function handleClientFX(fxType, payload) {
@@ -397,6 +510,11 @@ const NetworkAdapter = (() => {
       await animateHop(p.rig.root, p.rig.root.position.clone(), toPos, payload.dur || 410, !!payload.spin);
       p.tile = payload.toTile;
       hoppingSet.delete(p.id);
+    } else if (fxType === 'timer') {
+      GameState.timerRemaining = payload.sec;
+      renderTimerBadge(payload.sec);
+    } else if (fxType === 'shake') {
+      triggerCameraShake(payload.intensity || 0.35);
     } else if (fxType === 'broadcast') {
       showBroadcastBanner(payload.icon, payload.title, payload.sub, payload.borderColor, payload.ms, true);
     } else if (fxType === 'float') {
@@ -417,15 +535,8 @@ const NetworkAdapter = (() => {
       const from = GameState.players[payload.fromId];
       const to = GameState.players[payload.toId];
       if (from && to) spawnProjectileVFX(from, to, payload.colorHex, true);
-    } else if (fxType === 'chest') {
-      GameState.chestTile = payload.chestTile;
-      const coord = tileCoords[payload.chestTile];
-      if (coord && chestMesh) {
-        chestMesh.position.set(coord.x, 0.38, coord.z);
-        chestMesh.visible = true;
-        spawn3DParticles(new THREE.Vector3(coord.x, 0.5, coord.z), 0xfde047, 22, 0.14);
-        spawnShockwave(new THREE.Vector3(coord.x, 0.38, coord.z), 0xfbbf24);
-      }
+    } else if (fxType === 'chests') {
+      syncChestMeshes(payload.chestTiles || [], payload.highlightTile);
     } else if (fxType === 'log') {
       addBattleLog(payload.html, payload.tone, true);
     } else if (fxType === 'sfx') {
@@ -438,6 +549,12 @@ const NetworkAdapter = (() => {
       renderRemoteDiceCheckModal(payload);
     } else if (fxType === 'diceCheckResult') {
       showRemoteDiceCheckResult(payload);
+    } else if (fxType === 'pkOpen') {
+      renderRemotePKModal(payload);
+    } else if (fxType === 'pkUpdate') {
+      updateRemotePKModal(payload);
+    } else if (fxType === 'pkClose') {
+      document.getElementById('pk-modal').classList.add('hidden');
     } else if (fxType === 'roulette') {
       spinRouletteWheel(payload.title, payload.segments, payload.chosenIndex, true);
     } else if (fxType === 'targeting') {
@@ -449,11 +566,12 @@ const NetworkAdapter = (() => {
     }
   }
 
-  /* ==================== HELPERS ==================== */
   function isOnline() { return mode !== 'LOCAL'; }
   function isHost()   { return mode === 'ONLINE_HOST'; }
   function isClient() { return mode === 'ONLINE_CLIENT'; }
   function canControl(playerId) {
+    const p = GameState.players[playerId];
+    if (p && p.isAI) return false;
     if (mode === 'LOCAL') return true;
     return mySeatId === playerId;
   }
@@ -463,6 +581,9 @@ const NetworkAdapter = (() => {
     getMode: () => mode,
     getRoomCode: () => roomCode,
     getMySeatId: () => mySeatId,
+    getRoster: () => currentRoster,
+    getMyEntryTalent: () => mySelectedTalent,
+    setMyEntryTalent,
     isOnline,
     isHost,
     isClient,
@@ -470,9 +591,14 @@ const NetworkAdapter = (() => {
     createRoom,
     joinRoom,
     leaveRoom,
-    updateOnlineRounds,
+    updateOnlineSettings,
+    addAIBot,
+    removeAIBot,
     startOnlineMatch,
+    requestRematch,
+    sendEmote,
     copyInviteLink,
+    renderWaitingRoom,
     emitSnapshot,
     emitFX,
     sendAction,
