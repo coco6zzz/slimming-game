@@ -1,0 +1,16 @@
+{
+  "name": "slimming-board-game",
+  "version": "1.2.0",
+  "description": "瘦身大作戰：瘦瘦針與健康的博弈（純線上多人 3D 對戰版）",
+  "main": "server/index.js",
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "scripts": {
+    "start": "node server/index.js"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "socket.io": "^4.8.1"
+  }
+}
