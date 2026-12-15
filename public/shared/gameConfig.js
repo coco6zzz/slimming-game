@@ -1,14 +1,18 @@
 /* =====================================================================================
-   [MODULE 1] SharedGameConfig (v4.0 全數值平衡調校 × 結算波動曲線圖版)
+   [MODULE 1] SharedGameConfig (v5.0 數值大幅強化 × 四大診所與三級針劑深度差異化版)
    - 已全面移除戰鬥／PK 環節，保留並擴充 14 張緊扣「飲控・美食誘惑・瘦瘦針」主題的互動道具卡
    ===================================================================================== */
 const SharedGameConfig = {
   INITIAL_OBESITY: 80,
   WIN_OBESITY: 10,
-  COMBO_BONUS_2: -2,
-  COMBO_BONUS_MAX: -3,
-  COACH_COMBO_MAX: -4,
-  LV5_HEALTH_MULTIPLIER: 1.25,
+  DEFAULT_DICE_COUNT: 2,
+  PASSIVE_HEALTH_LOSS: [0, 1, 3, 4, 5, 7],
+  COMBO_BONUS_2: -3,
+  COMBO_BONUS_MAX: -5,
+  COACH_COMBO_MAX: -6,
+  LV5_HEALTH_MULTIPLIER: 1.3,
+  CHEST_OBESITY_LOSS: -9,
+  START_HEALTH_BONUS: -5,
   REBOUND_NATURAL_GAIN: 2,
 
   // 可開關的金幣經濟模式（破產保護：每個地塊都保留 0 元免費選項）
@@ -16,7 +20,7 @@ const SharedGameConfig = {
     INITIAL_COINS: 10,
     START_PASS_REWARD: 6,
     DAILY_REWARD: 3,
-    CHEST_REWARD: 4,
+    CHEST_REWARD: 5,
     CLINIC_COSTS: { mild: 4, weekly: 7, strong: 10 },
     VIP_CLINIC_DISCOUNT: 2,
     SPORT_PAID_COST: 2,
@@ -24,21 +28,31 @@ const SharedGameConfig = {
     FOOD_BINGE_COST: 2
   },
 
+  // 6 種可於房間內自由切換的 3D Q 版角色建模（全部支援動態胖瘦體型變化！）
+  CHARACTER_MODELS: [
+    { id: 'human', icon: '🏃', name: '元氣運動員', desc: '經典 Q 版造型＋專屬天賦頭飾' },
+    { id: 'bear',  icon: '🐻', name: '圓滾胖達熊', desc: '毛絨圓耳、奶油圓肚與可愛小圓尾' },
+    { id: 'cat',   icon: '🐱', name: '橘貓小霸王', desc: '粉嫩尖耳、俏皮鬍鬚與翹翹貓尾巴' },
+    { id: 'bunny', icon: '🐰', name: '蹦蹦長耳兔', desc: '超萌雙長兔耳、兔牙微笑與毛球尾' },
+    { id: 'dino',  icon: '🦖', name: '呆萌小恐龍', desc: '彩色背鰭刺、Q 萌長吻與恐龍小尾' },
+    { id: 'robot', icon: '🤖', name: '未來機甲寶', desc: '發光護目鏡、天線光球與能量核心' }
+  ],
+
   // 4 大開局角色天賦（搭配專屬 3D 頭飾／造型配件！）
   TALENTS: [
     {
       id: 'coach',
       icon: '🏋️',
       name: '健身教練',
-      short: '運動-2%/連擊上限-4%',
-      desc: '運動格所有減重額外 -2% 肥胖，且燃脂連擊最高可達 -4%（專屬 3D 運動帽＋啞鈴造型）。'
+      short: '開局+1❤️/運動-2%/連擊-6%',
+      desc: '開局自帶 +1❤️ 健康度、運動格額外 -2% 肥胖，且燃脂連擊上限提升至 -6%（專屬 3D 運動帽＋啞鈴造型）。'
     },
     {
       id: 'zen',
       icon: '🧘',
       name: '自律達人',
-      short: '克制美食-2%/門檻-1',
-      desc: '美食格克制門檻永久 -1、免疫宵夜吃播，且每次成功克制美食額外 -2% 肥胖（專屬 3D 嫩芽造型）。'
+      short: '克制美食-3%/門檻-1',
+      desc: '美食格克制門檻永久 -1、免疫宵夜吃播，且每次成功克制美食額外 -3% 肥胖（專屬 3D 嫩芽造型）。'
     },
     {
       id: 'vip',
@@ -58,9 +72,9 @@ const SharedGameConfig = {
 
   // 3 種 AI 電腦補位流派
   AI_PROFILES: [
-    { id: 'gym',    icon: '🤖🏋️', label: '健身狂 AI',  defaultTalent: 'coach',  desc: '穩健累積健康複利，偏好運動與健康餐' },
-    { id: 'drug',   icon: '🤖💉', label: '針劑流 AI',  defaultTalent: 'vip',    desc: '熱衷嘗試各類瘦瘦針與美食惡作劇，節奏極快' },
-    { id: 'hybrid', icon: '🤖⚖️', label: '雙軌派 AI',  defaultTalent: 'tycoon', desc: '先養健康防反彈，再抓時機打針與搶寶箱' }
+    { id: 'gym',    icon: '🤖🏋️', label: '健身狂 AI',  defaultTalent: 'coach',  defaultModel: 'dino',  desc: '穩健累積健康複利，偏好運動與健康餐' },
+    { id: 'drug',   icon: '🤖💉', label: '針劑流 AI',  defaultTalent: 'vip',    defaultModel: 'cat',   desc: '熱衷嘗試各類瘦瘦針與美食惡作劇，節奏極快' },
+    { id: 'hybrid', icon: '🤖⚖️', label: '雙軌派 AI',  defaultTalent: 'tycoon', defaultModel: 'robot', desc: '先養健康防反彈，再抓時機打針與搶寶箱' }
   ],
 
   // 8 種生活化快捷表情／互動泡泡
@@ -85,30 +99,30 @@ const SharedGameConfig = {
   ],
 
   BOARD_TILES: [
-    { id: 0,  type: 'start',  name: '年度健檢中心',   icon: '🏥', color: 0x10b981, desc: '經過或停留：抽 1 張道具卡（金幣模式 +6 幣）；若健康度 ≥ 3 額外 -3% 肥胖。' },
+    { id: 0,  type: 'start',  name: '年度健檢中心',   icon: '🏥', color: 0x10b981, desc: '經過或停留：抽 1 張道具卡（金幣模式 +6 幣）；若健康度 ≥ 3 額外 -5% 肥胖。' },
     { id: 1,  type: 'daily',  variant: 'store', name: '超商補給站',     icon: '🏪', color: 0x6366f1, desc: '平靜日常，免費獲得 1 張互動道具卡（金幣模式 +3 幣）。' },
-    { id: 2,  type: 'sport',  variant: 'jog',   name: '河濱慢跑道',     icon: '🏃', color: 0x0284c7, desc: '間歇衝刺 (-6%)、免費慢跑 (-4%) 或伸展收操解除減速。' },
+    { id: 2,  type: 'sport',  variant: 'jog',   name: '河濱慢跑道',     icon: '🏃', color: 0x0284c7, desc: '間歇衝刺 (-8%, +1❤️)、免費慢跑 (-6%, +1❤️) 或伸展收操解除減速。' },
     { id: 3,  type: 'food',   variant: 'boba',  name: '手搖飲一條街',   icon: '🧋', color: 0xf43f5e, desc: '高糖誘惑！可克制忍住保護連擊，或爆喝全糖換取道具卡。', gain: 6, cards: 1 },
-    { id: 4,  type: 'veggie', variant: 'bento', name: '原型健康餐盒',   icon: '🥗', color: 0x16a34a, desc: '高纖燃脂餐 (-6%, +1❤️) 或免費機能調理餐 (-3%, +1❤️, 清異常)。' },
-    { id: 5,  type: 'clinic', variant: 'c1',    name: '減重門診 A',     icon: '💉', color: 0x9333ea, desc: '免費衛教諮詢 (+1❤️) 或施打三級瘦瘦針（藥效中鎖定防過量）。' },
+    { id: 4,  type: 'veggie', variant: 'bento', name: '原型健康餐盒',   icon: '🥗', color: 0x16a34a, desc: '高蛋白燃脂盒 (-8%, +1❤️) 或免費機能調理餐 (-4%, +1❤️, 清異常)。' },
+    { id: 5,  type: 'clinic', variant: 'c1',    name: '減重門診 A',     icon: '💉', color: 0x9333ea, desc: '專屬「精密體脂檢測 (+1❤️ & 抽1卡)」或施打三級強化瘦瘦針（藥效期自帶抑食效果！）。' },
     { id: 6,  type: 'fate',   variant: 'q1',    name: '生活突發事件',   icon: '❓', color: 0xf59e0b, desc: '隨機觸發 18 種貼近生活的減重與健康抉擇事件！' },
     { id: 7,  type: 'daily',  variant: 'park',  name: '公園散步',       icon: '🌳', color: 0x6366f1, desc: '微風徐徐，獲得 1 張互動道具卡（金幣模式 +3 幣）。' },
-    { id: 8,  type: 'sport',  variant: 'gym',   name: '重訓健身房',     icon: '🏋️', color: 0x0284c7, desc: '專屬「核心增肌專班」可一次 +2❤️ 健康度（下回 -1 步），或大重量燃脂！' },
+    { id: 8,  type: 'sport',  variant: 'gym',   name: '重訓健身房',     icon: '🏋️', color: 0x0284c7, desc: '大重量深蹲 (-9%, +1❤️) 或專屬「核心增肌專班 (-4%, +2❤️, 下回-1步)」！' },
     { id: 9,  type: 'food',   variant: 'fry',   name: '夜市鹽酥雞攤',   icon: '🍗', color: 0xf43f5e, desc: '香氣撲鼻！反彈期克制門檻 +1 且破功額外 +4% 肥胖！', gain: 7, cards: 1 },
-    { id: 10, type: 'veggie', variant: 'salad', name: '生菜沙拉吧',     icon: '🥬', color: 0x16a34a, desc: '高纖燃脂 (-5%, +1❤️) 或腸胃舒緩沙拉（徹底清除虛弱/模糊/反彈）。' },
-    { id: 11, type: 'clinic', variant: 'c2',    name: '醫美體雕診所 B', icon: '💉', color: 0x9333ea, desc: '選擇免費諮詢或施打溫和／長效／猛健樂針劑。' },
+    { id: 10, type: 'veggie', variant: 'salad', name: '生菜沙拉吧',     icon: '🥬', color: 0x16a34a, desc: '高纖燃脂 (-7%, +1❤️) 或腸胃舒緩沙拉 (-4%, +1❤️, 徹底清除虛弱/模糊/反彈)。' },
+    { id: 11, type: 'clinic', variant: 'c2',    name: '醫美體雕診所 B', icon: '💉', color: 0x9333ea, desc: '專屬「✨ 冷凍減脂體雕艙 (-10%, 0%腸胃副作用)」或施打三級強化瘦瘦針！' },
     { id: 12, type: 'fate',   variant: 'phone', name: '社群演算法',     icon: '📱', color: 0xf59e0b, desc: '演算法推播神祕貼文與生活事件，考驗你的臨場決策！' },
     { id: 13, type: 'daily',  variant: 'clean', name: '週末大掃除',     icon: '🧹', color: 0x6366f1, desc: '整理家裡翻出 1 張實用道具卡（金幣模式 +3 幣）！' },
-    { id: 14, type: 'sport',  variant: 'spin',  name: '飛輪有氧教室',   icon: '🚴', color: 0x0284c7, desc: '專屬「節奏有氧」燃脂 -4% 同時讓下回步數 +1！' },
+    { id: 14, type: 'sport',  variant: 'spin',  name: '飛輪有氧教室',   icon: '🚴', color: 0x0284c7, desc: '魔鬼衝刺 (-9%, +1❤️) 或專屬「節奏有氧 (-6%, +1❤️, 下回步數+1)」！' },
     { id: 15, type: 'food',   variant: 'bbq',   name: '吃到飽燒肉店',   icon: '🥩', color: 0xf43f5e, desc: '終極誘惑！狂吃一頓 +9% 肥胖，但直接補滿 2 張道具卡！', gain: 9, cards: 2 },
-    { id: 16, type: 'veggie', variant: 'mom',   name: '媽媽愛心燙青菜', icon: '🥦', color: 0x16a34a, desc: '獨享滿滿膳食纖維，或外帶一份分享給 3D 場上朋友雙贏！' },
-    { id: 17, type: 'clinic', variant: 'c3',    name: '專科減重中心 C', icon: '💉', color: 0x9333ea, desc: '專科醫師評估：衛教諮詢或進階針劑療程。' },
+    { id: 16, type: 'veggie', variant: 'mom',   name: '媽媽愛心燙青菜', icon: '🥦', color: 0x16a34a, desc: '獨享滿滿燙青菜 (-7%, +1❤️)，或外帶分享給 3D 場上盟友雙方各 -5% & +1❤️！' },
+    { id: 17, type: 'clinic', variant: 'c3',    name: '專科減重中心 C', icon: '💉', color: 0x9333ea, desc: '專屬「🧪 雙效雞尾酒處方 (-12%, +1❤️ & 清反彈虛弱)」或三級強化瘦瘦針！' },
     { id: 18, type: 'fate',   variant: 'q2',    name: '生活突發事件',   icon: '❓', color: 0xf59e0b, desc: '命運轉折點！可能大逆轉也可能遇到美食誘惑。' },
     { id: 19, type: 'daily',  variant: 'sleep', name: '早睡早起日',     icon: '🛌', color: 0x6366f1, desc: '充足睡眠恢復精力，抽 1 張道具卡（金幣模式 +3 幣）。' },
-    { id: 20, type: 'sport',  variant: 'swim',  name: '國民運動中心',   icon: '🏊', color: 0x0284c7, desc: '專屬「全身游泳」燃脂並解除虛弱／模糊，或溫水 SPA 領副作用盾！' },
+    { id: 20, type: 'sport',  variant: 'swim',  name: '國民運動中心',   icon: '🏊', color: 0x0284c7, desc: 'HIIT 循環 (-9%, +1❤️) 或專屬「全身游泳 (-7%, +1❤️, 清虛弱模糊)」！' },
     { id: 21, type: 'food',   variant: 'ramen', name: '深夜拉麵店',     icon: '🍜', color: 0xf43f5e, desc: '濃郁豚骨湯頭！反彈期克制門檻 +1 且破功額外 +4%！', gain: 7, cards: 1 },
-    { id: 22, type: 'veggie', variant: 'med',   name: '高纖地中海餐',   icon: '🥑', color: 0x16a34a, desc: '優質油脂與蔬果，專屬提供「🛡️ 防彈美食免疫盾」！' },
-    { id: 23, type: 'clinic', variant: 'c4',    name: '綜合醫院門診 D', icon: '💉', color: 0x9333ea, desc: '完整醫療評估：衛教諮詢或三級瘦瘦針。' }
+    { id: 22, type: 'veggie', variant: 'med',   name: '高纖地中海餐',   icon: '🥑', color: 0x16a34a, desc: '地中海高纖餐 (-7%, +1❤️) 或專屬「🛡️ 飽足抗誘惑輕食 (-4%, +1❤️ & 美食盾)」！' },
+    { id: 23, type: 'clinic', variant: 'c4',    name: '綜合醫院門診 D', icon: '💉', color: 0x9333ea, desc: '專屬「🛡️ 醫師監護安全療程（長效週打 -29% 且 0% 副作用！）」或一般諮詢/針劑！' }
   ],
 
   // 14 張緊扣「瘦身・美食誘惑・飲控生活」主題道具卡（無戰鬥/武俠詞彙）
@@ -123,13 +137,15 @@ const SharedGameConfig = {
 
     // --- 8 張生活防禦、結盟、控步與健康道具 ---
     { id: 'regift',     name: '禮貌婉拒轉送',   icon: '🙅', type: '防禦反制 (自身生效)', tone: 'purple', chip: '把下次美食陷害轉送回去', desc: '開啟禮貌飲控護罩！下次遭到對手「珍奶／放毒／甜點／追劇／偏方／偷換便當」任何陷害時，直接微笑轉送回對方身上！', tip: '跑在第一名時先掛著這張，讓想請客的人自己喝回去！', needTarget: false },
-    { id: 'spin',       name: '揪團上飛輪課',   icon: '🚴', type: '運動結盟 (3D選角)',   tone: 'good',   chip: '雙方 -4% & +1❤️',     desc: '約場上一名玩家一起去踩飛輪流汗，雙方同時 -4% 肥胖且各 +1 健康度！', tip: '落後玩家互相拉抬，快速衝高健康複利！', needTarget: true },
+    { id: 'spin',       name: '揪團上飛輪課',   icon: '🚴', type: '運動結盟 (3D選角)',   tone: 'good',   chip: '雙方 -5% & +1❤️',     desc: '約場上一名玩家一起去踩飛輪流汗，雙方同時 -5% 肥胖且各 +1 健康度！', tip: '落後玩家互相拉抬，快速衝高健康複利！', needTarget: true },
     { id: 'checkup',    name: '定期回診檢查',   icon: '🩺', type: '醫療防禦 (自身生效)', tone: 'info',   chip: '清異常 + 副作用盾',   desc: '立即清除自身所有負面狀態，並獲得「免疫下一次針劑副作用」護盾。', tip: '打猛健樂之前先開這張，直接無傷享受藥效！', needTarget: false },
     { id: 'coffee',     name: '無糖黑咖啡',     icon: '☕', type: '精準控步 (自身生效)', tone: 'info',   chip: '自選步數 +2 或 -2',   desc: '提神控步神器！可自由選擇本回合擲骰步數「+2 加速」或「-2 慢走」（最少移動 1 格）。', tip: '算好距離，精準搶奪黃金寶箱、進診所或完美閃避美食格！', needTarget: false },
     { id: 'will',       name: '防彈意志力',     icon: '🛡️', type: '飲食防禦 (自身生效)', tone: 'good',   chip: '下回美食免檢且 -2%',  desc: '獲得美食護盾：下次踩到美食格免擲骰直接克制，並反過來 -2% 肥胖。', tip: '前方剛好有燒肉店或夜市時必備！', needTarget: false },
-    { id: 'mealrep',    name: '代餐救急包',     icon: '🥤', type: '速效飲控 (自身生效)', tone: 'good',   chip: '立即 -5% 肥胖',       desc: '立即減少 5% 肥胖值（不增加健康度），衝刺終點線神卡。', tip: '肥胖值在 15% 左右時直接用來收尾達標！', needTarget: false },
-    { id: 'water2k',    name: '喝足 2000cc 水', icon: '💧', type: '養生習慣 (自身生效)', tone: 'good',   chip: '-2% 肥胖 & +1❤️',     desc: '大幅提升水分代謝，立即 -2% 肥胖並 +1 健康度（不疊加燃脂連擊）！', tip: '穩定累積健康複利的萬用養生卡！', needTarget: false },
-    { id: 'menu',       name: '營養師調整菜單', icon: '📋', type: '專業調理 (自身生效)', tone: 'purple', chip: '+1❤️ & 解除反彈虛弱', desc: '立即 +1 健康度，並解除停藥反彈期、虛弱與步數減緩狀態。', tip: '雙軌流核心卡，讓打完針的你絕不復胖！', needTarget: false }
+    { id: 'mealrep',    name: '代餐救急包',     icon: '🥤', type: '速效飲控 (自身生效)', tone: 'good',   chip: '立即 -6% 肥胖',       desc: '立即減少 6% 肥胖值（不增加健康度），衝刺終點線神卡。', tip: '肥胖值在 16% 左右時直接用來收尾達標！', needTarget: false },
+    { id: 'water2k',    name: '喝足 2000cc 水', icon: '💧', type: '養生習慣 (自身生效)', tone: 'good',   chip: '-3% 肥胖 & +1❤️',     desc: '大幅提升水分代謝，立即 -3% 肥胖並 +1 健康度（不疊加燃脂連擊）！', tip: '穩定累積健康複利的萬用養生卡！', needTarget: false },
+    { id: 'menu',       name: '營養師調整菜單', icon: '📋', type: '專業調理 (自身生效)', tone: 'purple', chip: '+1❤️ & 解除反彈虛弱', desc: '立即 +1 健康度，並解除停藥反彈期、虛弱與步數減緩狀態。', tip: '雙軌流核心卡，讓打完針的你絕不復胖！', needTarget: false },
+    { id: 'saline',     name: '偷換生理食鹽水', icon: '💉', type: '醫療惡作劇 (3D選角)', tone: 'bad',    chip: '清空對手藥效 & +4%',  desc: '偷偷把對手的瘦瘦針掉包成生理食鹽水！若目標正在藥效持續期，立即清空剩餘藥效並使其 +4% 肥胖；若沒在打針，則改請喝含糖能量飲 +5% 肥胖！', tip: '專剋剛打完長效針或猛健樂的對手，直接廢掉對方後續藥效！', needTarget: true },
+    { id: 'hiitcard',   name: '高強度間歇衝刺', icon: '⚡', type: '運動爆發 (自身生效)', tone: 'good',   chip: '-7% 肥胖 & +1❤️',     desc: '隨時隨地來一組 Tabata 燃脂衝刺！立即 -7% 肥胖、+1 健康度並疊加連擊，代價是下回合腿軟步數 -1。', tip: '連擊狀態下打出可一次暴扣 -12%～-13% 肥胖！', needTarget: false }
   ]
 };
 
@@ -137,6 +153,7 @@ const TEAM_PRESETS = SharedGameConfig.TEAM_PRESETS;
 const BOARD_TILES  = SharedGameConfig.BOARD_TILES;
 const ITEM_CARDS   = SharedGameConfig.ITEM_CARDS;
 const TALENTS      = SharedGameConfig.TALENTS;
+const CHARACTER_MODELS = SharedGameConfig.CHARACTER_MODELS;
 const AI_PROFILES  = SharedGameConfig.AI_PROFILES;
 const EMOTES       = SharedGameConfig.EMOTES;
 
@@ -146,6 +163,7 @@ if (typeof window !== 'undefined') {
   window.BOARD_TILES  = BOARD_TILES;
   window.ITEM_CARDS   = ITEM_CARDS;
   window.TALENTS      = TALENTS;
+  window.CHARACTER_MODELS = CHARACTER_MODELS;
   window.AI_PROFILES  = AI_PROFILES;
   window.EMOTES       = EMOTES;
 }

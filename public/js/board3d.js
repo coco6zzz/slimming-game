@@ -3,7 +3,7 @@
    ===================================================================================== */
 let scene, camera, renderer, raycaster;
 let tileCoords = [], tileMeshes = [], tileGroups = [], tileBounce = [], animatedProps = [];
-let dieMesh, activeRingMesh, skyDomeMesh, plazaRingMesh, chestMeshes = [];
+let dieMesh, dieMesh2, activeRingMesh, skyDomeMesh, plazaRingMesh, chestMeshes = [];
 let cloudGroups = [], ambientSparkles = [], lampBulbs = [], fountainObj = null, birdObjs = [], rainbowGroup = null, sunOrb = null;
 let activeParticles = [], activeFloatSprites = [], activeShockwaves = [], activeBeams = [], activeProjectiles = [];
 let camSpherical = { radius: 29, theta: Math.PI * 0.25, phi: 0.88 };
@@ -68,10 +68,13 @@ function initThreeScene() {
     buildTile3D(BOARD_TILES[i], x, z);
   }
 
-  // Center Floating 3D Die above Fountain Pedestal
+  // Dual Center Floating 3D Dice above Fountain Pedestal (Supports 1-Die & 2-Dice Fast Mode!)
   dieMesh = Models3D.build3DDie();
-  dieMesh.position.set(0, 1.72, 0);
-  scene.add(dieMesh);
+  dieMesh2 = Models3D.build3DDie();
+  dieMesh.scale.setScalar(0.92);
+  dieMesh2.scale.setScalar(0.92);
+  scene.add(dieMesh, dieMesh2);
+  updateBoardDiceVisibility();
 
   activeRingMesh = new THREE.Mesh(
     new THREE.RingGeometry(0.86, 1.12, 36),
@@ -172,8 +175,23 @@ function buildTile3D(tile, x, z) {
   scene.add(group);
 }
 
-function createCharacterRig(colorHex, playerId, talent = 'coach') {
-  const rig = Models3D.createStylizedCharacterRig(colorHex, playerId, talent);
+function updateBoardDiceVisibility() {
+  if (!dieMesh || !dieMesh2) return;
+  const isDual = GameState.diceCount !== 1;
+  dieMesh2.visible = isDual;
+  if (isDual) {
+    dieMesh.position.set(-0.88, 1.72, 0);
+    dieMesh2.position.set(0.88, 1.72, 0);
+    dieMesh.scale.setScalar(0.88);
+    dieMesh2.scale.setScalar(0.88);
+  } else {
+    dieMesh.position.set(0, 1.72, 0);
+    dieMesh.scale.setScalar(1.0);
+  }
+}
+
+function createCharacterRig(colorHex, playerId, talent = 'coach', modelId = 'human') {
+  const rig = Models3D.createStylizedCharacterRig(colorHex, playerId, talent, modelId);
   scene.add(rig.root);
   return rig;
 }
@@ -758,6 +776,10 @@ function animateLoop() {
   if (dieMesh && GameState.phase !== 'ROLLING') {
     dieMesh.position.y = 1.72 + Math.sin(t * 2.5) * 0.12;
     dieMesh.rotation.y += dt * 0.48;
+    if (dieMesh2 && dieMesh2.visible) {
+      dieMesh2.position.y = 1.72 + Math.sin(t * 2.5 + 1.4) * 0.12;
+      dieMesh2.rotation.y -= dt * 0.52;
+    }
   }
 
   const activeP = GameState.players[GameState.activeIdx];

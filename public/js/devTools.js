@@ -175,11 +175,11 @@ function devGiveCard(idx) {
 function runAutoSmokeTest() {
   const checks = [
     ['24 格棋盤設定完整', BOARD_TILES.length === 24],
-    ['14 種純主題生活道具卡完整', ITEM_CARDS.length === 14],
-    ['4 大角色天賦 & 3 種 AI 流派', TALENTS.length === 4 && AI_PROFILES.length === 3],
+    ['16 種純主題生活道具卡完整', ITEM_CARDS.length === 16],
+    ['6 種 3D 建模 & 4 大天賦 & 3 種 AI', CHARACTER_MODELS.length === 6 && TALENTS.length === 4 && AI_PROFILES.length === 3],
     ['8 種快捷表情彈幕', EMOTES.length === 8],
     ['18 命運 + 10 全場突發事件', FATE_EVENTS.length === 18 && GLOBAL_EVENTS.length === 10],
-    ['3D 場景/骰子/雙黃金寶箱就緒', Boolean(scene && camera && renderer && dieMesh && chestMeshes.length === 2)],
+    ['3D 場景/雙骰子/雙黃金寶箱就緒', Boolean(scene && camera && renderer && dieMesh && dieMesh2 && chestMeshes.length === 2)],
     ['黃金寶箱已生成', GameState.chestTiles.length >= 1],
     ['Models3D / FXOverlay / ObesityChart / AI 就緒', typeof Models3D === 'object' && typeof FXOverlay === 'object' && typeof ObesityChart === 'object' && typeof AIEngine === 'object']
   ];

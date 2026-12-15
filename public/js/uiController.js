@@ -30,6 +30,29 @@ function renderEntryTalents() {
   }).join('');
 }
 
+function renderEntryModels() {
+  const wrap = document.getElementById('online-entry-models');
+  if (!wrap) return;
+  const cur = NetworkAdapter.getMyEntryModel();
+  wrap.innerHTML = CHARACTER_MODELS.map(m => {
+    const act = m.id === cur;
+    return `
+      <button onclick="NetworkAdapter.setMyEntryModel('${m.id}')" data-mid="${m.id}" title="${m.desc}"
+        class="entry-model-btn btn-game p-1.5 rounded-xl border-2 text-center ${act ? 'border-sky-500 bg-sky-50 dark:bg-sky-900/35' : 'glass-card border-transparent'}">
+        <div class="text-xl leading-none">${m.icon}</div>
+        <div class="text-[10px] font-black text-main mt-1 truncate">${m.name}</div>
+      </button>`;
+  }).join('');
+}
+
+function setDiceCount(n) {
+  GameState.diceCount = Number(n) === 1 ? 1 : 2;
+  syncSettingsUI();
+  updateBoardDiceVisibility();
+  NetworkAdapter.updateOnlineSettings();
+  SoundFX.click();
+}
+
 function toggleEconomyMode() {
   GameState.economyEnabled = !GameState.economyEnabled;
   syncSettingsUI();
@@ -50,6 +73,12 @@ function syncSettingsUI() {
     b.className = GameState.economyEnabled
       ? 'eco-toggle-btn btn-game px-3 py-1.5 rounded-xl bg-amber-500 text-white text-xs font-black shadow'
       : 'eco-toggle-btn btn-game px-3 py-1.5 rounded-xl glass-card text-sub text-xs font-black';
+  });
+  document.querySelectorAll('.dc-btn').forEach(b => {
+    const act = Number(b.dataset.dc) === GameState.diceCount;
+    b.className = act
+      ? 'dc-btn btn-game px-2.5 py-1.5 rounded-xl bg-sky-500 text-white text-xs font-black shadow'
+      : 'dc-btn btn-game px-2.5 py-1.5 rounded-xl glass-card text-sub text-xs font-black';
   });
   document.querySelectorAll('.tmr-btn').forEach(b => {
     const act = Number(b.dataset.tmr) === GameState.turnTimerSec;
@@ -93,6 +122,7 @@ function updateLocalSlot(i, field, val) {
   if (!s) return;
   if (field === 'name') s.name = val;
   else if (field === 'talent') s.talent = val;
+  else if (field === 'model') s.model = val;
   else if (field === 'role') {
     if (val === 'human') {
       s.isAI = false; s.aiStyle = null;
@@ -100,6 +130,7 @@ function updateLocalSlot(i, field, val) {
     } else {
       const prof = AI_PROFILES.find(a => a.id === val) || AI_PROFILES[2];
       s.isAI = true; s.aiStyle = prof.id; s.talent = prof.defaultTalent;
+      if (prof.defaultModel) s.model = prof.defaultModel;
       s.name = `${prof.label}#${i + 1}`;
     }
     renderSetupTeams();
@@ -112,8 +143,9 @@ function renderSetupTeams() {
   wrap.innerHTML = '';
   for (let i = 0; i < GameState.teamCount; i++) {
     const p = TEAM_PRESETS[i];
-    const slot = GameState.localSlots[i] || { name: `玩家 ${i + 1}`, talent: 'coach', isAI: false, aiStyle: null };
+    const slot = GameState.localSlots[i] || { name: `玩家 ${i + 1}`, talent: 'coach', model: 'human', isAI: false, aiStyle: null };
     const roleVal = slot.isAI ? (slot.aiStyle || 'hybrid') : 'human';
+    const curModel = slot.model || 'human';
     wrap.innerHTML += `
       <div class="bg-sub border bd-main rounded-xl p-2 space-y-1.5">
         <div class="flex items-center gap-2">
@@ -122,13 +154,16 @@ function renderSetupTeams() {
             oninput="updateLocalSlot(${i}, 'name', this.value)"
             class="bg-transparent text-xs font-black text-main flex-1 min-w-0 focus:outline-none" />
         </div>
-        <div class="grid grid-cols-2 gap-1.5">
-          <select onchange="updateLocalSlot(${i}, 'role', this.value)" class="glass-card rounded-lg px-1.5 py-1 text-[11px] font-black text-main focus:outline-none">
-            <option value="human" ${roleVal === 'human' ? 'selected' : ''}>👤 真人玩家</option>
-            ${AI_PROFILES.map(a => `<option value="${a.id}" ${roleVal === a.id ? 'selected' : ''}>${a.icon} ${a.label}</option>`).join('')}
+        <div class="grid grid-cols-3 gap-1">
+          <select onchange="updateLocalSlot(${i}, 'role', this.value)" class="glass-card rounded-lg px-1 py-1 text-[10px] font-black text-main focus:outline-none">
+            <option value="human" ${roleVal === 'human' ? 'selected' : ''}>👤 真人</option>
+            ${AI_PROFILES.map(a => `<option value="${a.id}" ${roleVal === a.id ? 'selected' : ''}>${a.icon}${a.label.replace(' AI','')}</option>`).join('')}
           </select>
-          <select onchange="updateLocalSlot(${i}, 'talent', this.value)" class="glass-card rounded-lg px-1.5 py-1 text-[11px] font-black text-main focus:outline-none">
-            ${TALENTS.map(t => `<option value="${t.id}" ${slot.talent === t.id ? 'selected' : ''}>${t.icon} ${t.name}</option>`).join('')}
+          <select onchange="updateLocalSlot(${i}, 'model', this.value)" class="glass-card rounded-lg px-1 py-1 text-[10px] font-black text-main focus:outline-none" title="選擇 3D 角色建模">
+            ${CHARACTER_MODELS.map(m => `<option value="${m.id}" ${curModel === m.id ? 'selected' : ''}>${m.icon}${m.name.slice(0,4)}</option>`).join('')}
+          </select>
+          <select onchange="updateLocalSlot(${i}, 'talent', this.value)" class="glass-card rounded-lg px-1 py-1 text-[10px] font-black text-main focus:outline-none" title="選擇開局天賦">
+            ${TALENTS.map(t => `<option value="${t.id}" ${slot.talent === t.id ? 'selected' : ''}>${t.icon}${t.name}</option>`).join('')}
           </select>
         </div>
       </div>`;
@@ -191,7 +226,7 @@ function buildPlayersIntoScene(playerConfigs) {
 
   playerConfigs.forEach((cfg, i) => {
     const preset = TEAM_PRESETS[i % TEAM_PRESETS.length];
-    const rig = createCharacterRig(preset.color, i, cfg.talent || 'coach');
+    const rig = createCharacterRig(preset.color, i, cfg.talent || 'coach', cfg.model || 'human');
     const off = getPlayerOffsetOnTile(i);
     rig.root.position.set(tileCoords[0].x + off.x, 0.38, tileCoords[0].z + off.z);
 
@@ -215,13 +250,14 @@ function buildPlayersIntoScene(playerConfigs) {
       color: preset.color,
       colorHex: preset.colorHex,
       talent: cfg.talent || 'coach',
+      model: cfg.model || 'human',
       isAI: Boolean(cfg.isAI),
       aiStyle: cfg.aiStyle || null,
       tile: 0,
       obesity: SharedGameConfig.INITIAL_OBESITY,
       visualObesity: SharedGameConfig.INITIAL_OBESITY,
       obesityHistory: [SharedGameConfig.INITIAL_OBESITY],
-      health: 0,
+      health: (cfg.talent === 'coach' ? 1 : 0),
       coins: SharedGameConfig.ECONOMY.INITIAL_COINS,
       cards: [],
       combo: 0,
@@ -229,6 +265,7 @@ function buildPlayersIntoScene(playerConfigs) {
       dotAmount: 0,
       dotName: '',
       reboundTurns: 0,
+      reboundGain: SharedGameConfig.REBOUND_NATURAL_GAIN,
       weakTurns: 0,
       weakActiveThisTurn: false,
       blurredTurns: 0,
@@ -272,10 +309,11 @@ function startGameFromSetup() {
 
   const cfgs = [];
   for (let i = 0; i < GameState.teamCount; i++) {
-    const slot = GameState.localSlots[i] || { name: `玩家 ${i + 1}`, talent: 'coach', isAI: false, aiStyle: null };
+    const slot = GameState.localSlots[i] || { name: `玩家 ${i + 1}`, talent: 'coach', model: 'human', isAI: false, aiStyle: null };
     const customName = (document.getElementById(`team-name-${i}`)?.value || slot.name).trim();
-    cfgs.push({ name: customName, talent: slot.talent, isAI: slot.isAI, aiStyle: slot.aiStyle });
+    cfgs.push({ name: customName, talent: slot.talent, model: slot.model || 'human', isAI: slot.isAI, aiStyle: slot.aiStyle });
   }
+  updateBoardDiceVisibility();
   buildPlayersIntoScene(cfgs);
   dealInitialCards();
 
@@ -314,6 +352,7 @@ function startOnlineGameScene(rosterPlayers, isHost, isReconnect = false) {
     badge.className = 'px-2 py-0.5 rounded-lg bg-emerald-500 text-white text-[10px] font-black tracking-wider shrink-0';
   }
 
+  updateBoardDiceVisibility();
   buildPlayersIntoScene(rosterPlayers);
   GameState.round = 1;
   GameState.activeIdx = 0;
@@ -447,10 +486,11 @@ function updateHUD() {
 
   // Bottom Dock (compact & non-overlapping on mobile portrait & landscape!)
   const tal = TALENTS.find(t => t.id === dockP.talent) || TALENTS[0];
+  const mod = CHARACTER_MODELS.find(m => m.id === dockP.model) || CHARACTER_MODELS[0];
   const av = document.getElementById('dock-avatar');
   av.style.background = dockP.colorHex;
-  av.textContent = tal.icon;
-  av.title = `${tal.name}：${tal.desc}`;
+  av.textContent = mod.icon;
+  av.title = `${mod.name}・${tal.name}：${tal.desc}`;
   document.getElementById('dock-name').textContent = (isOnline && dockP.id === mySeat) ? `${dockP.name}(你)` : dockP.name;
   document.getElementById('dock-obesity').textContent = `${Math.round(dockP.obesity)}%`;
   document.getElementById('dock-health').textContent = `❤️${dockP.health}/5`;
@@ -517,7 +557,7 @@ function updateHUD() {
     } else if (dockP.weakActiveThisTurn) {
       rollBtn.textContent = '🤮 慢走1格';
     } else {
-      rollBtn.textContent = '🎲 擲骰子';
+      rollBtn.textContent = GameState.diceCount === 1 ? '🎲 擲骰子' : '🎲🎲 擲雙骰';
     }
   }
 
@@ -1055,15 +1095,15 @@ function switchTutorialTab(idx) {
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
         <div class="glass-card rounded-2xl p-3">
           <div class="font-black text-amber-600 dark:text-amber-400 mb-1">🎁 最後 2 回合・雙黃金寶箱逆轉期</div>
-          <p class="text-xs font-bold text-sub leading-relaxed">倒數 2 回合自動空降 <b>2 座黃金寶箱</b>！精準踩停立刻 -6% 肥胖、+1 健康、抽 1 卡（金幣模式 +4 🪙）。</p>
+          <p class="text-xs font-bold text-sub leading-relaxed">倒數 2 回合自動空降 <b>2 座黃金寶箱</b>！精準踩停立刻 <b>-9% 肥胖</b>、+1 健康、抽 1 卡（金幣模式 +5 🪙）。</p>
         </div>
         <div class="glass-card rounded-2xl p-3">
-          <div class="font-black text-rose-600 dark:text-rose-400 mb-1">🧋 生活化美食陷害 & 🙅 禮貌婉拒</div>
-          <p class="text-xs font-bold text-sub leading-relaxed">用全糖珍奶、提拉米蘇、宵夜放毒、推坑追劇或偷換便當來干擾領先者；也能張開「🙅 禮貌婉拒轉送」微笑把熱量送回給對方！</p>
+          <div class="font-black text-rose-600 dark:text-rose-400 mb-1">🧋 生活陷害 & 💉 偷換生理食鹽水</div>
+          <p class="text-xs font-bold text-sub leading-relaxed">除了珍奶、提拉米蘇與宵夜放毒，還可用「💉 偷換生理食鹽水」直接清空打針敵人的剩餘藥效；也能開「🙅 禮貌婉拒轉送」反制！</p>
         </div>
         <div class="glass-card rounded-2xl p-3">
-          <div class="font-black text-orange-600 dark:text-orange-400 mb-1">🔥 燃脂連擊 & 🤮 虛弱不坐牢</div>
-          <p class="text-xs font-bold text-sub leading-relaxed">健康減重 2 連擊 -2%、3 連擊封頂 -3%（健身教練最高 -4%）；針劑不疊連擊；中噁心改為虛弱 1 回合（禁卡＋限步 1＋藥效減半）！</p>
+          <div class="font-black text-orange-600 dark:text-orange-400 mb-1">🔥 燃脂連擊 & 💊 瘦瘦針抑食效果</div>
+          <p class="text-xs font-bold text-sub leading-relaxed">健康減重 2 連擊 -3%、3 連擊封頂 -5%（健身教練最高 -6%）；施打瘦瘦針藥效期間，踩美食格克制門檻自動 -2！</p>
         </div>
         <div class="glass-card rounded-2xl p-3">
           <div class="font-black text-sky-600 dark:text-sky-400 mb-1">🪙 金幣經濟（可開關）& ⏱️ 倒數防掛機</div>
@@ -1081,8 +1121,9 @@ function switchTutorialTab(idx) {
       <div class="glass-card rounded-2xl p-3.5 space-y-1.5">
         <div class="font-black text-emerald-600 dark:text-emerald-400">💪 健康複利 vs 💉 三級瘦瘦針</div>
         <ul class="text-xs font-bold text-sub space-y-1 list-disc pl-5">
-          <li><b>❤️ Lv2～Lv5：</b>每回合基礎代謝自動 -2%～-5%；Lv3 解鎖「⚡步數×2」；Lv5 主動健康減重 ×1.25 倍（針劑獨立計算）。</li>
-          <li><b>💉 溫和/長效/猛健樂：</b>快速暴瘦但有 25%～60% 副作用風險，停藥且健康 &lt; 2 進入反彈期（每回自然 +2% 且美食懲罰加重）。</li>
+          <li><b>❤️ Lv1～Lv5：</b>每回合基礎代謝自動 <b>-1% / -3% / -4% / -5% / -7%</b>；Lv3 解鎖「⚡步數×2」；Lv5 主動健康減重 ×1.3 倍。</li>
+          <li><b>💉 三級強化瘦瘦針：</b>溫和日打（<b>-11%＋下回美食盾</b>）、長效週打（<b>立即-5%＋3回各-8%＝-29%</b>）、猛健樂（<b>立即-16%＋2回各-9%＝-34%</b>），且藥效期美食門檻 -2！</li>
+          <li><b>🏥 四大診所專屬特色：</b>#5 體脂檢測送卡、#11 冷凍減脂體雕艙（-10% 零腸胃副作用）、#17 雙效雞尾酒處方（-12% & +1❤️）、#23 醫師監護安全療程（0% 副作用）。</li>
         </ul>
       </div>`;
   } else if (idx === 2) {
@@ -1116,7 +1157,7 @@ function switchTutorialTab(idx) {
     body.innerHTML = `
       <div class="glass-card rounded-2xl p-4 space-y-2.5 text-xs font-bold text-sub leading-relaxed">
         <div class="text-base font-black text-emerald-600 dark:text-emerald-400">🚀 30 秒對戰上手攻略</div>
-        <p>1️⃣ <b>選天賦＋開房／加 AI</b>：進房前選好你的角色天賦；人數不夠時房主可一鍵加入「健身狂／針劑流／雙軌派 AI」湊滿開打！</p>
+        <p>1️⃣ <b>選 3D 建模＋天賦＋開房</b>：在房間內就能自由切換 6 種可愛 3D 建模與 4 大天賦，預設「🎲🎲 雙骰快節奏」繞圈超流暢！</p>
         <p>2️⃣ <b>出牌＋擲骰＋發表情</b>：輪到你時先點擊道具卡（長按看詳情），再點「🎲 擲骰子」；隨時可點「💬」在頭頂飄出嗆聲氣泡！</p>
         <p>3️⃣ <b>3D 場上互動</b>：使用美食陷害／飛輪結盟／偷換便當卡時，直接在你的 3D 棋盤上點選發光對手；長按任一地塊隨時偷看規則！</p>
         <p>4️⃣ <b>原班人馬再來一局</b>：賽後結算直接點「🔄 原班再來一局」，免重新輸入房號立刻換天賦再戰！</p>

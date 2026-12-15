@@ -17,7 +17,7 @@ const io = new Server(server, {
 app.use(express.static(path.join(__dirname, '..', 'public')));
 
 app.get('/health', (req, res) => {
-  res.json({ ok: true, version: '4.1.0', rooms: roomManager.rooms.size, uptime: Math.round(process.uptime()) });
+  res.json({ ok: true, version: '5.0.0', rooms: roomManager.rooms.size, uptime: Math.round(process.uptime()) });
 });
 
 io.on('connection', (socket) => {
@@ -29,8 +29,8 @@ io.on('connection', (socket) => {
     }
   });
 
-  socket.on('room:join', ({ code, name, talent }, cb) => {
-    const res = roomManager.joinRoom(code, socket.id, { name, talent });
+  socket.on('room:join', ({ code, name, talent, model }, cb) => {
+    const res = roomManager.joinRoom(code, socket.id, { name, talent, model });
     if (!res.ok) {
       if (typeof cb === 'function') cb(res);
       return;
@@ -47,6 +47,7 @@ io.on('connection', (socket) => {
       socket.emit('room:started', {
         roster,
         maxRounds: room.maxRounds,
+        diceCount: room.diceCount || 2,
         economyEnabled: room.economyEnabled,
         turnTimerSec: room.turnTimerSec,
         isReconnect: true
@@ -56,10 +57,11 @@ io.on('connection', (socket) => {
     }
   });
 
-  socket.on('room:updateSettings', ({ code, maxRounds, economyEnabled, turnTimerSec }) => {
+  socket.on('room:updateSettings', ({ code, maxRounds, diceCount, economyEnabled, turnTimerSec }) => {
     const room = roomManager.getRoom(code);
     if (!room || room.hostSocketId !== socket.id || room.started) return;
     if (typeof maxRounds !== 'undefined') room.maxRounds = Math.max(4, Math.min(20, Number(maxRounds) || 8));
+    if (typeof diceCount !== 'undefined') room.diceCount = Number(diceCount) === 1 ? 1 : 2;
     if (typeof economyEnabled !== 'undefined') room.economyEnabled = Boolean(economyEnabled);
     if (typeof turnTimerSec !== 'undefined') room.turnTimerSec = [0, 20, 25, 30].includes(Number(turnTimerSec)) ? Number(turnTimerSec) : 25;
     io.to(room.code).emit('room:roster', roomManager.getRosterPayload(room));
@@ -69,6 +71,14 @@ io.on('connection', (socket) => {
     const room = roomManager.getRoom(code);
     if (!room) return;
     if (roomManager.updateTalent(room, socket.id, talent)) {
+      io.to(room.code).emit('room:roster', roomManager.getRosterPayload(room));
+    }
+  });
+
+  socket.on('room:setModel', ({ code, model }) => {
+    const room = roomManager.getRoom(code);
+    if (!room) return;
+    if (roomManager.updateModel(room, socket.id, model)) {
       io.to(room.code).emit('room:roster', roomManager.getRosterPayload(room));
     }
   });
@@ -108,6 +118,7 @@ io.on('connection', (socket) => {
     io.to(room.code).emit('room:started', {
       roster,
       maxRounds: room.maxRounds,
+      diceCount: room.diceCount || 2,
       economyEnabled: room.economyEnabled,
       turnTimerSec: room.turnTimerSec,
       isReconnect: false
@@ -189,5 +200,5 @@ io.on('connection', (socket) => {
 
 const PORT = process.env.PORT || 3000;
 server.listen(PORT, '0.0.0.0', () => {
-  console.log(`🚀 瘦身大作戰 v4.1（全平衡調校 × 結算波動曲線圖 × 繽紛 3D 沙盤）已啟動：http://localhost:${PORT}`);
+  console.log(`🚀 瘦身大作戰 v5.0（全平衡調校 × 結算波動曲線圖 × 繽紛 3D 沙盤）已啟動：http://localhost:${PORT}`);
 });

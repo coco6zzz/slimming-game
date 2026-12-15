@@ -12,6 +12,7 @@ const NetworkAdapter = (() => {
   let serverAvailable = false;
   let activePromptHandler = null;
   let mySelectedTalent = 'coach';
+  let mySelectedModel = 'human';
   const hoppingSet = new Set();
 
   function loadSocketScript() {
@@ -72,6 +73,20 @@ const NetworkAdapter = (() => {
     SoundFX.click();
   }
 
+  function setMyEntryModel(modelId) {
+    mySelectedModel = modelId;
+    document.querySelectorAll('.entry-model-btn').forEach(b => {
+      const act = b.dataset.mid === modelId;
+      b.className = act
+        ? 'entry-model-btn btn-game p-1.5 rounded-xl border-2 border-sky-500 bg-sky-50 dark:bg-sky-900/35 text-center'
+        : 'entry-model-btn btn-game p-1.5 rounded-xl glass-card border-2 border-transparent text-center';
+    });
+    if (mode !== 'LOCAL' && socket && roomCode && GameState.phase === 'SETUP') {
+      socket.emit('room:setModel', { code: roomCode, model: modelId });
+    }
+    SoundFX.click();
+  }
+
   function createRoom() {
     if (!serverAvailable) {
       alert('目前未連上線上伺服器，請先啟動 npm start 或部署至 Render 後再建立線上房間！');
@@ -83,7 +98,9 @@ const NetworkAdapter = (() => {
     sock.emit('room:create', {
       name,
       talent: mySelectedTalent,
+      model: mySelectedModel,
       maxRounds: GameState.maxRounds,
+      diceCount: GameState.diceCount,
       economyEnabled: GameState.economyEnabled,
       turnTimerSec: GameState.turnTimerSec
     }, (res) => {
@@ -113,7 +130,7 @@ const NetworkAdapter = (() => {
       return;
     }
     const sock = ensureSocket();
-    sock.emit('room:join', { code, name, talent: mySelectedTalent }, (res) => {
+    sock.emit('room:join', { code, name, talent: mySelectedTalent, model: mySelectedModel }, (res) => {
       if (!res || !res.ok) {
         showLobbyError(res?.error || '加入房間失敗');
         return;
@@ -143,6 +160,7 @@ const NetworkAdapter = (() => {
       socket.emit('room:updateSettings', {
         code: roomCode,
         maxRounds: GameState.maxRounds,
+        diceCount: GameState.diceCount,
         economyEnabled: GameState.economyEnabled,
         turnTimerSec: GameState.turnTimerSec
       });
@@ -226,10 +244,19 @@ const NetworkAdapter = (() => {
     if (qr) qr.src = `https://api.qrserver.com/v1/create-qr-code/?size=144x144&data=${encodeURIComponent(inviteUrl)}`;
 
     document.getElementById('wait-rounds-val').textContent = currentRoster.maxRounds;
-    const ecoText = currentRoster.economyEnabled ? '🪙 金幣經濟：開' : '🪙 金幣經濟：關';
-    const tmrText = currentRoster.turnTimerSec > 0 ? `⏱️ 限時 ${currentRoster.turnTimerSec}秒` : '⏱️ 不限時';
+    const diceCnt = currentRoster.diceCount === 1 ? 1 : 2;
+    const diceText = diceCnt === 2 ? '🎲🎲 雙骰快節奏' : '🎲 單骰經典';
+    const ecoText = currentRoster.economyEnabled ? '🪙 金幣：開' : '🪙 金幣：關';
+    const tmrText = currentRoster.turnTimerSec > 0 ? `⏱️ ${currentRoster.turnTimerSec}s` : '⏱️ 無限';
     const summaryEl = document.getElementById('wait-rules-summary');
-    if (summaryEl) summaryEl.textContent = `${currentRoster.maxRounds} 回合・${ecoText}・${tmrText}`;
+    if (summaryEl) summaryEl.textContent = `${currentRoster.maxRounds} 回合・${diceText}・${ecoText}・${tmrText}`;
+
+    document.querySelectorAll('.wait-dice-btn').forEach(b => {
+      const act = Number(b.dataset.dc) === diceCnt;
+      b.className = act
+        ? 'wait-dice-btn btn-game px-2 py-1 rounded-lg bg-sky-500 text-white text-[11px] font-black'
+        : 'wait-dice-btn btn-game px-2 py-1 rounded-lg glass-card text-sub text-[11px] font-black';
+    });
 
     // Sync host settings controls
     const ecoBtn = document.getElementById('wait-btn-eco');
@@ -251,17 +278,18 @@ const NetworkAdapter = (() => {
     listEl.innerHTML = currentRoster.players.map(pl => {
       const isMe = !pl.isAI && pl.seatId === mySeatId;
       const tal = TALENTS.find(t => t.id === pl.talent) || TALENTS[0];
+      const mod = CHARACTER_MODELS.find(m => m.id === pl.model) || CHARACTER_MODELS[0];
       return `
         <div class="flex items-center justify-between gap-2 bg-sub border bd-main rounded-xl px-2.5 py-2 ${isMe ? 'ring-2 ring-emerald-500' : ''}">
           <div class="flex items-center gap-2 min-w-0">
-            <span class="w-3.5 h-3.5 rounded-full shrink-0" style="background:${pl.colorHex}"></span>
+            <span class="w-7 h-7 rounded-xl flex items-center justify-center text-base text-white shrink-0 shadow-sm" style="background:${pl.colorHex}" title="${mod.name}">${mod.icon}</span>
             <div class="min-w-0">
               <div class="flex items-center gap-1 flex-wrap">
                 <span class="text-xs font-black text-main truncate">${pl.name}</span>
                 ${pl.isHost ? '<span class="px-1 py-0.5 rounded bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-300 text-[9px] font-black">👑房主</span>' : ''}
                 ${isMe ? '<span class="px-1 py-0.5 rounded bg-emerald-100 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-300 text-[9px] font-black">⭐你</span>' : ''}
               </div>
-              <div class="text-[10px] font-bold text-sub">${tal.icon} ${tal.name}（${tal.short}）</div>
+              <div class="text-[10px] font-bold text-sub truncate">${mod.name}・${tal.icon}${tal.name}</div>
             </div>
           </div>
           <div class="shrink-0 flex items-center gap-1">
@@ -273,8 +301,20 @@ const NetworkAdapter = (() => {
         </div>`;
     }).join('');
 
-    // Render my talent selector inside waiting room so everyone can switch before start
+    // Render my 3D model & talent selectors inside waiting room so everyone can switch freely!
     const myPlayer = currentRoster.players.find(p => !p.isAI && p.seatId === mySeatId);
+    const myMod = myPlayer ? (myPlayer.model || 'human') : mySelectedModel;
+    const modWrap = document.getElementById('wait-my-model-grid');
+    if (modWrap) {
+      modWrap.innerHTML = CHARACTER_MODELS.map(m => {
+        const act = m.id === myMod;
+        return `
+          <button onclick="NetworkAdapter.setMyEntryModel('${m.id}')" class="btn-game p-1.5 rounded-xl border-2 text-center ${act ? 'border-sky-500 bg-sky-50 dark:bg-sky-900/35' : 'glass-card border-transparent'}" title="${m.desc}">
+            <div class="text-xl leading-none">${m.icon}</div>
+            <div class="text-[10px] font-black text-main mt-1 truncate">${m.name}</div>
+          </button>`;
+      }).join('');
+    }
     const myTal = myPlayer ? myPlayer.talent : mySelectedTalent;
     const talWrap = document.getElementById('wait-my-talent-grid');
     if (talWrap) {
@@ -331,9 +371,10 @@ const NetworkAdapter = (() => {
       if (GameState.phase === 'SETUP') renderWaitingRoom();
     });
 
-    socket.on('room:started', ({ roster, maxRounds, economyEnabled, turnTimerSec, isReconnect }) => {
+    socket.on('room:started', ({ roster, maxRounds, diceCount, economyEnabled, turnTimerSec, isReconnect }) => {
       currentRoster = roster;
       GameState.maxRounds = maxRounds;
+      GameState.diceCount = Number(diceCount) === 1 ? 1 : 2;
       GameState.economyEnabled = Boolean(economyEnabled);
       GameState.turnTimerSec = Number(turnTimerSec) || 0;
       startOnlineGameScene(roster.players, mode === 'ONLINE_HOST', isReconnect);
@@ -379,6 +420,7 @@ const NetworkAdapter = (() => {
     return {
       round: state.round,
       maxRounds: state.maxRounds,
+      diceCount: state.diceCount || 2,
       activeIdx: state.activeIdx,
       phase: state.phase,
       chestTiles: [...state.chestTiles],
@@ -394,6 +436,7 @@ const NetworkAdapter = (() => {
         color: p.color,
         colorHex: p.colorHex,
         talent: p.talent,
+        model: p.model || 'human',
         isAI: p.isAI,
         aiStyle: p.aiStyle,
         tile: p.tile,
@@ -481,6 +524,10 @@ const NetworkAdapter = (() => {
     if (GameState.phase === 'GAME_OVER' && snap.phase !== 'SETUP') return;
     GameState.round = snap.round;
     GameState.maxRounds = snap.maxRounds;
+    if (typeof snap.diceCount !== 'undefined') {
+      GameState.diceCount = Number(snap.diceCount) === 1 ? 1 : 2;
+      updateBoardDiceVisibility();
+    }
     GameState.activeIdx = snap.activeIdx;
     GameState.phase = snap.phase;
     GameState.economyEnabled = Boolean(snap.economyEnabled);
@@ -514,7 +561,7 @@ const NetworkAdapter = (() => {
   async function handleClientFX(fxType, payload) {
     if (fxType === 'die') {
       GameState.phase = 'ROLLING';
-      await animate3DDie(payload.result, true);
+      await animate3DDie(payload.rolls || payload.result, true);
     } else if (fxType === 'diceStage') {
       FXOverlay.playDiceStage(payload, true);
     } else if (fxType === 'confetti') {
@@ -601,6 +648,8 @@ const NetworkAdapter = (() => {
     getRoster: () => currentRoster,
     getMyEntryTalent: () => mySelectedTalent,
     setMyEntryTalent,
+    getMyEntryModel: () => mySelectedModel,
+    setMyEntryModel,
     isOnline,
     isHost,
     isClient,

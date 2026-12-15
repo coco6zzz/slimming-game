@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>瘦身大作戰：瘦瘦針與健康的博弈 v4.1（提早結算與離開按鈕 × 全系統穩定強化版）</title>
+  <title>瘦身大作戰：瘦瘦針與健康的博弈 v5.0（數值強化 × 四大診所與三級針劑差異化版）</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script>tailwind.config = { darkMode: 'class' };</script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
@@ -66,9 +66,9 @@
     <div class="glass-panel rounded-2xl sm:rounded-3xl w-full max-w-2xl p-4 sm:p-6 my-auto max-h-[94dvh] overflow-y-auto">
       <div class="flex items-start justify-between gap-2.5 mb-3">
         <div class="min-w-0">
-          <span class="inline-block px-2.5 py-0.5 rounded-full bg-emerald-500 text-white text-[11px] font-black tracking-wider mb-1">v4.1 提早結算與離開功能 × 全系統穩定強化版</span>
+          <span class="inline-block px-2.5 py-0.5 rounded-full bg-emerald-500 text-white text-[11px] font-black tracking-wider mb-1">v5.0 數值大幅強化 × 四大診所與三級針劑差異化版</span>
           <h1 class="text-xl sm:text-2xl md:text-3xl font-black text-main leading-tight">瘦身大作戰：瘦瘦針與健康的博弈</h1>
-          <p class="text-[11px] sm:text-xs font-bold text-sub mt-0.5">24 格專屬微縮建築・可動 Q 版天賦造型・14 張生活陷害與飲控卡・最後 2 回雙寶箱</p>
+          <p class="text-[11px] sm:text-xs font-bold text-sub mt-0.5">三級暴瘦針劑(-11%~-34%)・四大診所專屬療程・16 張生活互動卡・結算波動曲線圖</p>
         </div>
         <button onclick="openTutorialModal()" class="btn-game shrink-0 px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-xl sm:rounded-2xl bg-sky-500 text-white text-xs font-black shadow">📖 規則</button>
       </div>
@@ -91,6 +91,10 @@
               <label class="text-xs font-black text-main">🏷️ 我的玩家暱稱</label>
               <input id="online-nickname" type="text" maxlength="12" placeholder="輸入你的名字（如：小明、第1組）"
                 class="mt-1 w-full px-3 py-2 rounded-xl bg-sub border bd-main text-sm font-black text-main focus:outline-none focus:border-emerald-500" />
+            </div>
+            <div>
+              <div class="text-xs font-black text-main mb-1.5">🧸 選擇你的 3D 角色建模（進房後隨時可換）</div>
+              <div id="online-entry-models" class="grid grid-cols-3 sm:grid-cols-6 gap-1.5"></div>
             </div>
             <div>
               <div class="text-xs font-black text-main mb-1.5">🎭 選擇你的開局天賦（進房後也可更換）</div>
@@ -156,10 +160,16 @@
             <div id="wait-players-list" class="grid grid-cols-1 sm:grid-cols-2 gap-2"></div>
           </div>
 
-          <!-- My Talent Switcher -->
-          <div class="glass-card rounded-2xl p-3 space-y-1.5">
-            <div class="text-xs font-black text-main">🎭 我的開局天賦（可隨時切換）</div>
-            <div id="wait-my-talent-grid" class="grid grid-cols-2 sm:grid-cols-4 gap-1.5"></div>
+          <!-- My 3D Model & Talent Switchers (Inside Room!) -->
+          <div class="glass-card rounded-2xl p-3 space-y-2.5">
+            <div>
+              <div class="text-xs font-black text-main mb-1.5">🧸 自由選擇我的 3D 角色建模（所有造型都會動態變瘦！）</div>
+              <div id="wait-my-model-grid" class="grid grid-cols-3 sm:grid-cols-6 gap-1.5"></div>
+            </div>
+            <div class="pt-2 border-t bd-main">
+              <div class="text-xs font-black text-main mb-1.5">🎭 我的開局天賦（可隨時切換）</div>
+              <div id="wait-my-talent-grid" class="grid grid-cols-2 sm:grid-cols-4 gap-1.5"></div>
+            </div>
           </div>
 
           <!-- Host Controls (AI Bots + Settings + Start) -->
@@ -179,6 +189,11 @@
                   <button onclick="adjustMaxRounds(-1)" class="btn-game w-6 h-6 rounded-lg glass-card font-black text-xs text-main">−</button>
                   <span id="wait-rounds-val" class="w-6 text-center font-black text-xs text-emerald-600 dark:text-emerald-400">8</span>
                   <button onclick="adjustMaxRounds(1)" class="btn-game w-6 h-6 rounded-lg glass-card font-black text-xs text-main">＋</button>
+                </div>
+                <div class="flex items-center gap-1">
+                  <span class="text-[11px] font-black text-sub">骰子</span>
+                  <button onclick="setDiceCount(2)" data-dc="2" class="wait-dice-btn btn-game px-2 py-1 rounded-lg bg-sky-500 text-white text-[11px] font-black">🎲🎲雙骰</button>
+                  <button onclick="setDiceCount(1)" data-dc="1" class="wait-dice-btn btn-game px-2 py-1 rounded-lg glass-card text-sub text-[11px] font-black">🎲單骰</button>
                 </div>
                 <button id="wait-btn-eco" onclick="toggleEconomyMode()" class="eco-toggle-btn btn-game px-2.5 py-1 rounded-xl glass-card text-sub text-xs font-black">🪙 金幣：關</button>
                 <div class="flex items-center gap-1">
@@ -234,7 +249,13 @@
             </div>
           </div>
           <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t bd-main">
-            <button onclick="toggleEconomyMode()" class="eco-toggle-btn btn-game px-3 py-1.5 rounded-xl glass-card text-sub text-xs font-black">🪙 金幣經濟：關</button>
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <div class="flex items-center gap-1">
+                <button onclick="setDiceCount(2)" data-dc="2" class="dc-btn btn-game px-2.5 py-1.5 rounded-xl bg-sky-500 text-white text-xs font-black shadow">🎲🎲 雙骰(快)</button>
+                <button onclick="setDiceCount(1)" data-dc="1" class="dc-btn btn-game px-2.5 py-1.5 rounded-xl glass-card text-sub text-xs font-black">🎲 單骰</button>
+              </div>
+              <button onclick="toggleEconomyMode()" class="eco-toggle-btn btn-game px-2.5 py-1.5 rounded-xl glass-card text-sub text-xs font-black">🪙 金幣經濟：關</button>
+            </div>
             <div class="flex items-center gap-1">
               <span class="text-xs font-black text-sub">回合倒數：</span>
               <button onclick="setTurnTimer(0)" data-tmr="0" class="tmr-btn btn-game px-2 py-1 rounded-xl glass-card text-sub text-xs font-black">無限</button>
@@ -414,7 +435,7 @@
           <button onclick="toggleEmoteDrawer()" title="發送快捷表情" class="btn-game w-9 h-9 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl glass-card text-base sm:text-lg flex items-center justify-center shrink-0">💬</button>
           <button id="btn-double-step" onclick="toggleDoubleStep()" class="hidden btn-game px-2.5 py-2 sm:py-2.5 rounded-xl sm:rounded-2xl bg-amber-500 text-white text-xs font-black shadow shrink-0">⚡×2</button>
           <button id="btn-roll" onclick="handleRollClick()" class="btn-game px-3.5 sm:px-5 py-2 sm:py-2.5 rounded-xl sm:rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 text-white text-xs sm:text-sm font-black shadow-lg whitespace-nowrap shrink-0">
-            🎲 擲骰子
+            🎲🎲 擲雙骰
           </button>
         </div>
       </div>
@@ -498,7 +519,7 @@
     <div class="glass-panel rounded-2xl sm:rounded-3xl w-full max-w-3xl max-h-[90dvh] flex flex-col overflow-hidden">
       <div class="flex items-center justify-between p-3.5 sm:p-4 border-b bd-main">
         <div>
-          <h2 class="text-base sm:text-xl font-black text-main">📖 玩法與規則詳細教學（v4.0 全平衡版）</h2>
+          <h2 class="text-base sm:text-xl font-black text-main">📖 玩法與規則詳細教學（v5.0 深度強化版）</h2>
           <p class="text-[11px] sm:text-xs font-bold text-mute">遊戲中隨時可查看，關閉後無縫繼續對局</p>
         </div>
         <button onclick="closeTutorialModal()" class="btn-game w-8 h-8 rounded-full bg-sub text-main font-black shrink-0">✕</button>
@@ -507,7 +528,7 @@
         <button onclick="switchTutorialTab(0)" data-tt="0" class="tt-btn shrink-0 px-3 py-1.5 rounded-xl bg-emerald-500 text-white text-xs font-black">🎯 核心與新機制</button>
         <button onclick="switchTutorialTab(1)" data-tt="1" class="tt-btn shrink-0 px-3 py-1.5 rounded-xl glass-card text-sub text-xs font-black">🎭 天賦 & 路線</button>
         <button onclick="switchTutorialTab(2)" data-tt="2" class="tt-btn shrink-0 px-3 py-1.5 rounded-xl glass-card text-sub text-xs font-black">🗺️ 24 格總覽</button>
-        <button onclick="switchTutorialTab(3)" data-tt="3" class="tt-btn shrink-0 px-3 py-1.5 rounded-xl glass-card text-sub text-xs font-black">🃏 14 張生活卡</button>
+        <button onclick="switchTutorialTab(3)" data-tt="3" class="tt-btn shrink-0 px-3 py-1.5 rounded-xl glass-card text-sub text-xs font-black">🃏 16 張生活卡</button>
         <button onclick="switchTutorialTab(4)" data-tt="4" class="tt-btn shrink-0 px-3 py-1.5 rounded-xl glass-card text-sub text-xs font-black">🚀 快速上手</button>
       </div>
       <div id="tutorial-body" class="p-3.5 sm:p-4 overflow-y-auto flex-1 space-y-3 text-sm"></div>

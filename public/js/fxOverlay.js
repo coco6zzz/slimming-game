@@ -175,22 +175,26 @@ const FXOverlay = (() => {
     });
   }
 
-  /* ==================== FULL TURN DICE ROLL STAGE PRESENTATION ==================== */
-  async function playDiceStage({ playerName, playerColor = '#10b981', roll, steps, modifierText = '' }, fromRemote = false) {
+  /* ==================== FULL TURN DICE ROLL STAGE PRESENTATION (1 OR 2 DICE!) ==================== */
+  async function playDiceStage({ playerName, playerColor = '#10b981', rolls = null, roll = 1, steps = 1, modifierText = '' }, fromRemote = false) {
+    const rollArr = (Array.isArray(rolls) && rolls.length > 0) ? rolls : [roll];
+    const total = rollArr.reduce((a, b) => a + b, 0);
     if (!fromRemote && typeof NetworkAdapter !== 'undefined' && NetworkAdapter.isHost()) {
-      NetworkAdapter.emitFX('diceStage', { playerName, playerColor, roll, steps, modifierText });
+      NetworkAdapter.emitFX('diceStage', { playerName, playerColor, rolls: rollArr, roll: total, steps, modifierText });
     }
     const overlay = document.getElementById('dice-stage-overlay');
     const card    = document.getElementById('dice-stage-card');
     const whoEl   = document.getElementById('dice-stage-who');
     const numEl   = document.getElementById('dice-stage-num');
     const modEl   = document.getElementById('dice-stage-mod');
-    if (!overlay || !card) return;
+    const wrap    = document.getElementById('dice-stage-cube-wrap');
+    if (!overlay || !card || !wrap) return;
 
+    const isDual = rollArr.length >= 2;
     card.style.borderColor = playerColor;
-    whoEl.textContent = `🎲 【${playerName}】擲骰中…`;
+    whoEl.textContent = isDual ? `🎲🎲 【${playerName}】雙骰連擲中…` : `🎲 【${playerName}】擲骰中…`;
     numEl.textContent = '…';
-    numEl.className = 'text-3xl sm:text-4xl font-black text-mute transition-all';
+    numEl.className = 'text-2xl sm:text-4xl font-black text-mute transition-all';
     if (modifierText) {
       modEl.textContent = modifierText;
       modEl.classList.remove('hidden');
@@ -198,27 +202,70 @@ const FXOverlay = (() => {
       modEl.classList.add('hidden');
     }
 
-    const cube = mount3DCssDie('dice-stage-cube-wrap', 84);
+    let cubes = [];
+    if (isDual) {
+      const sz = window.innerWidth < 640 ? 64 : 76;
+      const half = sz / 2;
+      wrap.innerHTML = `
+        <div class="flex items-center justify-center gap-3.5 sm:gap-5">
+          <div class="css-die-scene" style="width:${sz}px;height:${sz}px;--half:${half}px;">
+            <div class="css-die-cube">
+              <div class="css-die-face f1">${pipGrid(1)}</div>
+              <div class="css-die-face f2">${pipGrid(2)}</div>
+              <div class="css-die-face f3">${pipGrid(3)}</div>
+              <div class="css-die-face f4">${pipGrid(4)}</div>
+              <div class="css-die-face f5">${pipGrid(5)}</div>
+              <div class="css-die-face f6">${pipGrid(6)}</div>
+            </div>
+          </div>
+          <span class="text-xl sm:text-2xl font-black text-amber-500">＋</span>
+          <div class="css-die-scene" style="width:${sz}px;height:${sz}px;--half:${half}px;">
+            <div class="css-die-cube">
+              <div class="css-die-face f1">${pipGrid(1)}</div>
+              <div class="css-die-face f2">${pipGrid(2)}</div>
+              <div class="css-die-face f3">${pipGrid(3)}</div>
+              <div class="css-die-face f4">${pipGrid(4)}</div>
+              <div class="css-die-face f5">${pipGrid(5)}</div>
+              <div class="css-die-face f6">${pipGrid(6)}</div>
+            </div>
+          </div>
+        </div>`;
+      cubes = [...wrap.querySelectorAll('.css-die-cube')];
+    } else {
+      const c1 = mount3DCssDie('dice-stage-cube-wrap', 84);
+      if (c1) cubes = [c1];
+    }
+
     overlay.classList.remove('hidden');
     overlay.classList.add('show');
 
-    await spin3DCssDie(cube, roll, 960);
+    if (isDual && cubes.length === 2) {
+      await Promise.all([
+        spin3DCssDie(cubes[0], rollArr[0], 820),
+        spin3DCssDie(cubes[1], rollArr[1], 900)
+      ]);
+    } else {
+      await spin3DCssDie(cubes[0], rollArr[0], 860);
+    }
 
-    whoEl.textContent = `✨ 【${playerName}】擲出了`;
-    numEl.textContent = `${roll} 點！`;
+    const isDoubles = isDual && rollArr[0] === rollArr[1];
+    whoEl.textContent = isDoubles
+      ? `🌟 【${playerName}】擲出雙星豹子！`
+      : `✨ 【${playerName}】擲出了`;
+    numEl.textContent = isDual ? `${rollArr[0]} + ${rollArr[1]} = ${total} 點！` : `${total} 點！`;
     numEl.style.color = playerColor;
-    numEl.className = 'text-3xl sm:text-4xl font-black scale-110 transition-all';
-    if (steps !== roll && !modifierText) {
+    numEl.className = 'text-2xl sm:text-4xl font-black scale-105 transition-all';
+    if (steps !== total && !modifierText) {
       modEl.textContent = `➜ 實際移動 ${steps} 格`;
       modEl.classList.remove('hidden');
     }
-    if (roll === 6) {
-      burstConfetti({ count: 38, originX: 0.5, originY: 0.45, spread: 0.85 }, true);
+    if ((isDual && (total >= 10 || isDoubles)) || (!isDual && total === 6)) {
+      burstConfetti({ count: 40, originX: 0.5, originY: 0.45, spread: 0.9 }, true);
     }
 
-    await new Promise(r => setTimeout(r, 780));
+    await new Promise(r => setTimeout(r, 640));
     overlay.classList.remove('show');
-    await new Promise(r => setTimeout(r, 220));
+    await new Promise(r => setTimeout(r, 200));
     overlay.classList.add('hidden');
   }
 

@@ -715,25 +715,33 @@ const Models3D = (() => {
     return g;
   }
 
-  /* ==================== 4. ARTICULATED STYLIZED CHARACTER RIG ==================== */
-  function createStylizedCharacterRig(colorHex, playerId, talent = 'coach') {
+  /* ==================== 4. ARTICULATED STYLIZED CHARACTER RIG (6 SELECTABLE 3D MODELS!) ==================== */
+  function createStylizedCharacterRig(colorHex, playerId, talent = 'coach', modelId = 'human') {
     const root = new THREE.Group();
-    const matTeam  = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.42, metalness: 0.06 });
+    const isRobot = modelId === 'robot';
+    const matTeam  = new THREE.MeshStandardMaterial({ color: colorHex, roughness: isRobot ? 0.28 : 0.42, metalness: isRobot ? 0.35 : 0.06 });
     const matSkin  = new THREE.MeshStandardMaterial({ color: 0xfde2c4, roughness: 0.65 });
-    const matWhite = stdMat(0xffffff, 0.45);
-    const matDark  = stdMat(0x1e293b, 0.55);
+    const matCream = stdMat(0xfef3c7, 0.7);
+    const matPink  = stdMat(0xf472b6, 0.55);
+    const matWhite = stdMat(0xffffff, 0.42);
+    const matDark  = stdMat(0x1e293b, 0.52);
+    const matCyan  = stdMat(0x22d3ee, 0.15, 0.2, { emissive: 0x06b6d4, emissiveIntensity: 0.85 });
 
     const markHit = (m) => { m.userData = { playerId }; return m; };
 
-    // Left & Right Legs + Sneakers
+    // Left & Right Legs + Feet/Sneakers
     const buildLeg = (side) => {
       const piv = new THREE.Group();
       piv.position.set(side * 0.18, 0.36, 0);
-      const leg = addShadow(markHit(new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.075, 0.26, 10), matDark)));
+      const legMat = isRobot ? stdMat(0x475569, 0.35, 0.5) : (modelId === 'human' ? matDark : matTeam);
+      const leg = addShadow(markHit(new THREE.Mesh(new THREE.CylinderGeometry(0.088, 0.078, 0.26, 10), legMat)));
       leg.position.y = -0.14;
-      const shoe = addShadow(markHit(new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.12, 0.28), matTeam)));
+      const shoe = addShadow(markHit(new THREE.Mesh(
+        isRobot ? new THREE.BoxGeometry(0.2, 0.13, 0.3) : new THREE.BoxGeometry(0.18, 0.12, 0.28),
+        isRobot ? stdMat(0x334155, 0.3, 0.5) : matTeam
+      )));
       shoe.position.set(0, -0.28, 0.04);
-      const sole = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.04, 0.29), matWhite);
+      const sole = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.04, 0.29), isRobot ? matCyan : matWhite);
       sole.position.set(0, -0.34, 0.04);
       piv.add(leg, shoe, sole);
       return piv;
@@ -741,23 +749,76 @@ const Models3D = (() => {
     const leftLeg = buildLeg(-1);
     const rightLeg = buildLeg(1);
 
-    // Dynamic Morphing Torso & Belly
+    // Dynamic Morphing Torso & Belly (Scales smoothly from plump 80% -> lean 10%!)
     const torsoGroup = new THREE.Group();
     torsoGroup.position.y = 0.76;
-    const body = addShadow(markHit(new THREE.Mesh(new THREE.SphereGeometry(0.46, 20, 18), matTeam)));
-    const stripe = new THREE.Mesh(new THREE.TorusGeometry(0.45, 0.038, 8, 22), matWhite);
-    stripe.rotation.x = Math.PI / 2; stripe.position.y = 0.04;
-    const collar = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.045, 8, 16), matWhite);
-    collar.rotation.x = Math.PI / 2; collar.position.y = 0.4;
-    torsoGroup.add(body, stripe, collar);
+    let body;
+    if (isRobot) {
+      body = addShadow(markHit(new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.78, 0.66), matTeam)));
+      const core = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.06, 16), matCyan);
+      core.rotation.x = Math.PI / 2; core.position.set(0, 0.06, 0.34);
+      const coreRim = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.025, 8, 16), matWhite);
+      coreRim.position.set(0, 0.06, 0.35);
+      const pack = addShadow(new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.44, 0.2), stdMat(0x334155, 0.4, 0.5)));
+      pack.position.set(0, 0.06, -0.38);
+      torsoGroup.add(body, core, coreRim, pack);
+    } else {
+      body = addShadow(markHit(new THREE.Mesh(new THREE.SphereGeometry(0.46, 20, 18), matTeam)));
+      torsoGroup.add(body);
+      if (modelId === 'human') {
+        const stripe = new THREE.Mesh(new THREE.TorusGeometry(0.45, 0.038, 8, 22), matWhite);
+        stripe.rotation.x = Math.PI / 2; stripe.position.y = 0.04;
+        const collar = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.045, 8, 16), matWhite);
+        collar.rotation.x = Math.PI / 2; collar.position.y = 0.4;
+        torsoGroup.add(stripe, collar);
+      } else {
+        // Cute Cream Belly Patch for Bear / Cat / Bunny / Dino!
+        const belly = new THREE.Mesh(new THREE.SphereGeometry(0.35, 16, 14), modelId === 'bunny' ? matWhite : matCream);
+        belly.scale.set(0.88, 0.92, 0.55);
+        belly.position.set(0, -0.04, 0.25);
+        torsoGroup.add(belly);
 
-    // Independent Articulated Arms + Hands
+        // Bespoke Tails & Back Features!
+        if (modelId === 'bear') {
+          const tail = addShadow(new THREE.Mesh(new THREE.SphereGeometry(0.12, 10, 8), matTeam));
+          tail.position.set(0, -0.16, -0.45);
+          torsoGroup.add(tail);
+        } else if (modelId === 'bunny') {
+          const tail = addShadow(new THREE.Mesh(new THREE.SphereGeometry(0.15, 10, 10), matWhite));
+          tail.position.set(0, -0.14, -0.46);
+          torsoGroup.add(tail);
+        } else if (modelId === 'cat') {
+          const tail1 = addShadow(new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 0.45, 8), matTeam));
+          tail1.position.set(0, 0.02, -0.48); tail1.rotation.x = -0.85;
+          const tailTip = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 8), matWhite);
+          tailTip.position.set(0, 0.2, -0.66);
+          torsoGroup.add(tail1, tailTip);
+        } else if (modelId === 'dino') {
+          // Chubby Dino Tail + Colorful Dorsal Back Spikes!
+          const dTail = addShadow(new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.56, 8), matTeam));
+          dTail.rotation.x = -Math.PI * 0.62; dTail.position.set(0, -0.14, -0.56);
+          torsoGroup.add(dTail);
+          [0.24, 0.02, -0.18].forEach((sy, idx) => {
+            const sp = addShadow(new THREE.Mesh(new THREE.ConeGeometry(0.075, 0.16, 5), stdMat(idx % 2 ? 0xfacc15 : 0xfb923c, 0.45)));
+            sp.rotation.x = -Math.PI * 0.45;
+            sp.position.set(0, sy, -0.44 - idx * 0.02);
+            torsoGroup.add(sp);
+          });
+        }
+      }
+    }
+
+    // Independent Articulated Arms + Hands/Paws
     const buildArm = (side) => {
       const piv = new THREE.Group();
       piv.position.set(side * 0.44, 0.94, 0);
-      const sleeve = addShadow(markHit(new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.075, 0.24, 10), matTeam)));
+      const sleeve = addShadow(markHit(new THREE.Mesh(
+        isRobot ? new THREE.BoxGeometry(0.15, 0.26, 0.15) : new THREE.CylinderGeometry(0.085, 0.075, 0.24, 10),
+        matTeam
+      )));
       sleeve.position.y = -0.12;
-      const hand = addShadow(markHit(new THREE.Mesh(new THREE.SphereGeometry(0.095, 10, 10), matSkin)));
+      const handMat = modelId === 'human' ? matSkin : (isRobot ? stdMat(0x334155, 0.3, 0.5) : matWhite);
+      const hand = addShadow(markHit(new THREE.Mesh(new THREE.SphereGeometry(0.095, 10, 10), handMat)));
       hand.position.y = -0.28;
       piv.add(sleeve, hand);
       return piv;
@@ -765,56 +826,172 @@ const Models3D = (() => {
     const leftArm = buildArm(-1);
     const rightArm = buildArm(1);
 
-    // Expressive Head Group
+    // Expressive Head Group (Bespoke per 3D Model!)
     const headGroup = new THREE.Group();
     headGroup.position.y = 1.44;
-    const head = addShadow(markHit(new THREE.Mesh(new THREE.SphereGeometry(0.34, 20, 16), matSkin)));
-
-    // Cute Ears
-    [-0.32, 0.32].forEach(x => {
-      const ear = new THREE.Mesh(new THREE.SphereGeometry(0.075, 8, 8), matSkin);
-      ear.position.set(x, 0, 0);
-      headGroup.add(ear);
-    });
-
-    // Eyes with White Specular Catchlights!
     const eyeMat = new THREE.MeshBasicMaterial({ color: 0x0f172a });
     const glintMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
-    [-0.115, 0.115].forEach(x => {
-      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.052, 10, 10), eyeMat);
-      eye.position.set(x, 0.04, 0.295);
-      const glint = new THREE.Mesh(new THREE.SphereGeometry(0.02, 6, 6), glintMat);
-      glint.position.set(x + 0.018, 0.06, 0.335);
-      headGroup.add(eye, glint);
-    });
+    const blushMat = new THREE.MeshBasicMaterial({ color: 0xfb7185, transparent: true, opacity: 0.62 });
 
-    // Rosy Cheeks
-    const blushMat = new THREE.MeshBasicMaterial({ color: 0xfb7185, transparent: true, opacity: 0.6 });
-    [-0.2, 0.2].forEach(x => {
-      const b = new THREE.Mesh(new THREE.CircleGeometry(0.058, 12), blushMat);
-      b.position.set(x, -0.05, 0.285); b.rotation.y = x > 0 ? 0.45 : -0.45;
-      headGroup.add(b);
-    });
+    let head;
+    if (isRobot) {
+      head = addShadow(markHit(new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.54, 0.56), matTeam)));
+      const visor = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.24, 0.06), stdMat(0x0f172a, 0.15, 0.7));
+      visor.position.set(0, 0.03, 0.27);
+      // Glowing Cyan LED Eyes
+      [-0.13, 0.13].forEach(x => {
+        const led = new THREE.Mesh(new THREE.SphereGeometry(0.055, 10, 8), matCyan);
+        led.position.set(x, 0.04, 0.3);
+        headGroup.add(led);
+      });
+      // Side Ear Pods + Antenna with Glowing Orb
+      [-0.35, 0.35].forEach(x => {
+        const pod = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.07, 10), stdMat(0x334155, 0.3, 0.6));
+        pod.rotation.z = Math.PI / 2; pod.position.set(x, 0.02, 0);
+        headGroup.add(pod);
+      });
+      const antStick = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.028, 0.24, 8), stdMat(0x94a3b8, 0.3, 0.7));
+      antStick.position.y = 0.38;
+      const antOrb = new THREE.Mesh(new THREE.SphereGeometry(0.075, 10, 10), stdMat(0xfacc15, 0.2, 0.2, { emissive: 0xf59e0b, emissiveIntensity: 0.9 }));
+      antOrb.position.y = 0.52;
+      headGroup.add(head, visor, antStick, antOrb);
+    } else {
+      const headMat = modelId === 'human' ? matSkin : matTeam;
+      head = addShadow(markHit(new THREE.Mesh(new THREE.SphereGeometry(0.34, 20, 16), headMat)));
+      headGroup.add(head);
 
-    // Cute Smile Arc
-    const smile = new THREE.Mesh(new THREE.TorusGeometry(0.065, 0.015, 6, 12, Math.PI), eyeMat);
-    smile.rotation.z = Math.PI; smile.position.set(0, -0.06, 0.315);
-    headGroup.add(smile);
+      // Cute Eyes + Specular Catchlights
+      const eyeY = modelId === 'dino' ? 0.08 : 0.04;
+      const eyeZ = modelId === 'dino' ? 0.28 : 0.295;
+      [-0.115, 0.115].forEach(x => {
+        const eye = new THREE.Mesh(new THREE.SphereGeometry(0.052, 10, 10), eyeMat);
+        eye.position.set(x, eyeY, eyeZ);
+        const glint = new THREE.Mesh(new THREE.SphereGeometry(0.02, 6, 6), glintMat);
+        glint.position.set(x + 0.018, eyeY + 0.02, eyeZ + 0.04);
+        headGroup.add(eye, glint);
+      });
 
-    // Sporty Headband
-    const band = new THREE.Mesh(new THREE.TorusGeometry(0.325, 0.048, 8, 22), matTeam);
-    band.rotation.x = Math.PI / 2; band.position.y = 0.13;
-    headGroup.add(head, band);
+      // Rosy Cheeks
+      [-0.2, 0.2].forEach(x => {
+        const b = new THREE.Mesh(new THREE.CircleGeometry(0.058, 12), blushMat);
+        b.position.set(x, -0.05, 0.285); b.rotation.y = x > 0 ? 0.45 : -0.45;
+        headGroup.add(b);
+      });
 
-    // Unique 3D Talent Accessory!
-    if (talent === 'coach') {
-      // Baseball Cap + Mini Barbell on Back
-      const capCrown = addShadow(new THREE.Mesh(new THREE.SphereGeometry(0.34, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.48), matTeam));
-      capCrown.position.y = 0.08;
-      const visor = addShadow(new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.04, 0.26), matTeam));
-      visor.position.set(0, 0.16, 0.32); visor.rotation.x = 0.12;
-      headGroup.add(capCrown, visor);
+      if (modelId === 'human') {
+        [-0.32, 0.32].forEach(x => {
+          const ear = new THREE.Mesh(new THREE.SphereGeometry(0.075, 8, 8), matSkin);
+          ear.position.set(x, 0, 0);
+          headGroup.add(ear);
+        });
+        const smile = new THREE.Mesh(new THREE.TorusGeometry(0.065, 0.015, 6, 12, Math.PI), eyeMat);
+        smile.rotation.z = Math.PI; smile.position.set(0, -0.06, 0.315);
+        const band = new THREE.Mesh(new THREE.TorusGeometry(0.325, 0.048, 8, 22), matTeam);
+        band.rotation.x = Math.PI / 2; band.position.y = 0.13;
+        headGroup.add(smile, band);
 
+        // Classic Human Talent Headgear!
+        if (talent === 'coach') {
+          const capCrown = addShadow(new THREE.Mesh(new THREE.SphereGeometry(0.34, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.48), matTeam));
+          capCrown.position.y = 0.08;
+          const visor = addShadow(new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.04, 0.26), matTeam));
+          visor.position.set(0, 0.16, 0.32); visor.rotation.x = 0.12;
+          headGroup.add(capCrown, visor);
+        } else if (talent === 'zen') {
+          const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.025, 0.22, 6), stdMat(0x16a34a, 0.6));
+          stem.position.y = 0.4;
+          const lf1 = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 8), stdMat(0x4ade80, 0.5));
+          lf1.scale.set(1.5, 0.4, 0.8); lf1.position.set(-0.11, 0.48, 0); lf1.rotation.z = 0.35;
+          const lf2 = lf1.clone(); lf2.position.x = 0.11; lf2.rotation.z = -0.35;
+          headGroup.add(stem, lf1, lf2);
+        } else if (talent === 'vip') {
+          const gMat = stdMat(0x0f172a, 0.15, 0.8);
+          const gl = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.08, 0.04), gMat); gl.position.set(-0.11, 0.05, 0.34);
+          const gr = gl.clone(); gr.position.x = 0.11;
+          const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.025, 0.04), stdMat(0xfacc15, 0.2, 0.8)); bridge.position.set(0, 0.06, 0.34);
+          const crown = addShadow(new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.12, 0.14, 6), stdMat(0xfacc15, 0.25, 0.75, { emissive: 0xd97706, emissiveIntensity: 0.2 })));
+          crown.position.y = 0.38;
+          headGroup.add(gl, gr, bridge, crown);
+        } else if (talent === 'tycoon') {
+          const brim = addShadow(new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.04, 16), matDark));
+          brim.position.y = 0.3;
+          const hatTop = addShadow(new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.19, 0.28, 14), matDark));
+          hatTop.position.y = 0.45;
+          const ribbon = new THREE.Mesh(new THREE.CylinderGeometry(0.205, 0.205, 0.06, 14), stdMat(0xfacc15, 0.3, 0.6));
+          ribbon.position.y = 0.35;
+          headGroup.add(brim, hatTop, ribbon);
+        }
+      } else if (modelId === 'bear') {
+        // Round Bear Ears + Cream Snout + Cute Button Nose
+        [-0.24, 0.24].forEach(x => {
+          const ear = addShadow(new THREE.Mesh(new THREE.SphereGeometry(0.12, 12, 10), matTeam));
+          ear.position.set(x, 0.28, 0);
+          const inner = new THREE.Mesh(new THREE.SphereGeometry(0.072, 10, 8), matCream);
+          inner.position.set(x, 0.28, 0.065);
+          headGroup.add(ear, inner);
+        });
+        const snout = new THREE.Mesh(new THREE.SphereGeometry(0.135, 12, 10), matCream);
+        snout.scale.set(1.15, 0.82, 0.8); snout.position.set(0, -0.05, 0.29);
+        const nose = new THREE.Mesh(new THREE.SphereGeometry(0.046, 8, 8), matDark);
+        nose.position.set(0, -0.015, 0.395);
+        headGroup.add(snout, nose);
+      } else if (modelId === 'cat') {
+        // Pointy Cat Ears + Pink Inner + Pink Nose + Whiskers
+        [-0.2, 0.2].forEach(x => {
+          const ear = addShadow(new THREE.Mesh(new THREE.ConeGeometry(0.115, 0.24, 4), matTeam));
+          ear.position.set(x, 0.32, 0); ear.rotation.z = x > 0 ? -0.22 : 0.22; ear.rotation.y = Math.PI / 4;
+          const inner = new THREE.Mesh(new THREE.ConeGeometry(0.068, 0.16, 4), matPink);
+          inner.position.set(x, 0.31, 0.035); inner.rotation.z = x > 0 ? -0.22 : 0.22; inner.rotation.y = Math.PI / 4;
+          headGroup.add(ear, inner);
+        });
+        const nose = new THREE.Mesh(new THREE.SphereGeometry(0.038, 8, 8), matPink);
+        nose.position.set(0, -0.02, 0.34);
+        [-1, 1].forEach(side => {
+          [-0.03, 0.02].forEach(dy => {
+            const w = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.014, 0.014), matDark);
+            w.position.set(side * 0.24, -0.04 + dy, 0.27);
+            w.rotation.z = side * (dy > 0 ? 0.14 : -0.14);
+            headGroup.add(w);
+          });
+        });
+        headGroup.add(nose);
+      } else if (modelId === 'bunny') {
+        // Tall Bouncy Twin Rabbit Ears + Pink Inner + Cute Buck Tooth
+        [-0.14, 0.14].forEach(x => {
+          const ear = addShadow(new THREE.Mesh(new THREE.CylinderGeometry(0.062, 0.072, 0.44, 10), matTeam));
+          ear.position.set(x, 0.46, -0.02); ear.rotation.z = x > 0 ? -0.14 : 0.14;
+          const earTip = new THREE.Mesh(new THREE.SphereGeometry(0.062, 10, 8), matTeam);
+          earTip.position.set(x * 1.22, 0.67, -0.02);
+          const inner = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.34, 0.03), matPink);
+          inner.position.set(x * 1.04, 0.46, 0.045); inner.rotation.z = x > 0 ? -0.14 : 0.14;
+          headGroup.add(ear, earTip, inner);
+        });
+        const nose = new THREE.Mesh(new THREE.SphereGeometry(0.036, 8, 8), matPink);
+        nose.position.set(0, -0.02, 0.345);
+        const tooth = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.055, 0.025), matWhite);
+        tooth.position.set(0, -0.09, 0.335);
+        headGroup.add(nose, tooth);
+      } else if (modelId === 'dino') {
+        // Cute Protruding Dino Snout + Forehead Crest Spikes!
+        const snout = addShadow(new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.2, 0.26), matTeam));
+        snout.position.set(0, -0.04, 0.28);
+        [-0.08, 0.08].forEach(x => {
+          const nostril = new THREE.Mesh(new THREE.SphereGeometry(0.022, 6, 6), matDark);
+          nostril.position.set(x, 0.02, 0.415);
+          headGroup.add(nostril);
+        });
+        [0, 1].forEach(idx => {
+          const crest = addShadow(new THREE.Mesh(new THREE.ConeGeometry(0.068, 0.16, 5), stdMat(0xfacc15, 0.45)));
+          crest.position.set(0, 0.36 - idx * 0.06, -0.04 - idx * 0.16);
+          crest.rotation.x = -0.35 - idx * 0.35;
+          headGroup.add(crest);
+        });
+        headGroup.add(snout);
+      }
+    }
+
+    // Coach Mini Barbell on Back (only for human so dino spikes/tails never collide)
+    if (modelId === 'human' && talent === 'coach') {
       const miniBar = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.72, 6), stdMat(0xcbd5e1, 0.3, 0.8));
       miniBar.rotation.z = 0.8; miniBar.position.set(0, 0.12, -0.46);
       [-0.26, 0.26].forEach(d => {
@@ -822,38 +999,12 @@ const Models3D = (() => {
         w.position.set(0, d, 0); miniBar.add(w);
       });
       torsoGroup.add(miniBar);
-    } else if (talent === 'zen') {
-      // Sprouting Twin Green Leaves on Top of Head
-      const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.025, 0.22, 6), stdMat(0x16a34a, 0.6));
-      stem.position.y = 0.4;
-      const lf1 = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 8), stdMat(0x4ade80, 0.5));
-      lf1.scale.set(1.5, 0.4, 0.8); lf1.position.set(-0.11, 0.48, 0); lf1.rotation.z = 0.35;
-      const lf2 = lf1.clone(); lf2.position.x = 0.11; lf2.rotation.z = -0.35;
-      headGroup.add(stem, lf1, lf2);
-    } else if (talent === 'vip') {
-      // Chic Sunglasses + Tiny Golden Crown
-      const gMat = stdMat(0x0f172a, 0.15, 0.8);
-      const gl = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.08, 0.04), gMat); gl.position.set(-0.11, 0.05, 0.34);
-      const gr = gl.clone(); gr.position.x = 0.11;
-      const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.025, 0.04), stdMat(0xfacc15, 0.2, 0.8)); bridge.position.set(0, 0.06, 0.34);
-      const crown = addShadow(new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.12, 0.14, 6), stdMat(0xfacc15, 0.25, 0.75, { emissive: 0xd97706, emissiveIntensity: 0.2 })));
-      crown.position.y = 0.38;
-      headGroup.add(gl, gr, bridge, crown);
-    } else if (talent === 'tycoon') {
-      // Stylish Mini Top Hat with Gold Ribbon
-      const brim = addShadow(new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.04, 16), matDark));
-      brim.position.y = 0.3;
-      const hatTop = addShadow(new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.19, 0.28, 14), matDark));
-      hatTop.position.y = 0.45;
-      const ribbon = new THREE.Mesh(new THREE.CylinderGeometry(0.205, 0.205, 0.06, 14), stdMat(0xfacc15, 0.3, 0.6));
-      ribbon.position.y = 0.35;
-      headGroup.add(brim, hatTop, ribbon);
     }
 
     // Cute Forehead Sweat Drop (visible when obesity >= 65%)
     const sweatDrop = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 8), stdMat(0x38bdf8, 0.15, 0.1));
     sweatDrop.scale.set(0.8, 1.35, 0.8);
-    sweatDrop.position.set(0.22, 0.16, 0.25);
+    sweatDrop.position.set(0.22, 0.16, 0.28);
     sweatDrop.visible = false;
     headGroup.add(sweatDrop);
 
@@ -870,7 +1021,7 @@ const Models3D = (() => {
       st.position.set(Math.cos(i * 2.1) * 0.42, 0, Math.sin(i * 2.1) * 0.42);
       dizzyGroup.add(st);
     }
-    dizzyGroup.position.y = 2.02; dizzyGroup.visible = false;
+    dizzyGroup.position.y = modelId === 'bunny' ? 2.28 : 2.02; dizzyGroup.visible = false;
 
     const auraRing = new THREE.Mesh(
       new THREE.RingGeometry(0.58, 0.74, 28),
@@ -879,7 +1030,7 @@ const Models3D = (() => {
     auraRing.rotation.x = -Math.PI / 2; auraRing.position.y = 0.08; auraRing.visible = false;
 
     const regiftBubble = new THREE.Mesh(
-      new THREE.SphereGeometry(0.95, 20, 16),
+      new THREE.SphereGeometry(0.98, 20, 16),
       new THREE.MeshStandardMaterial({ color: 0xc084fc, emissive: 0x7e22ce, emissiveIntensity: 0.25, transparent: true, opacity: 0.24, roughness: 0.1, metalness: 0.2 })
     );
     regiftBubble.position.y = 0.98; regiftBubble.visible = false;

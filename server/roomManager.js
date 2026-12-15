@@ -36,18 +36,20 @@ class RoomManager {
     }
   }
 
-  createRoom(hostSocketId, { name = '', talent = 'coach', maxRounds = 8, economyEnabled = false, turnTimerSec = 25 } = {}) {
+  createRoom(hostSocketId, { name = '', talent = 'coach', model = 'human', maxRounds = 8, diceCount = 2, economyEnabled = false, turnTimerSec = 25 } = {}) {
     this.cleanupStaleRooms();
     const code = this.generateCode();
     const preset = SharedGameConfig.TEAM_PRESETS[0];
     const cleanName = (String(name || '').trim() || '玩家 1').slice(0, 12);
     const validTalent = SharedGameConfig.TALENTS.some(t => t.id === talent) ? talent : 'coach';
+    const validModel = SharedGameConfig.CHARACTER_MODELS.some(m => m.id === model) ? model : 'human';
 
     const room = {
       code,
       hostSocketId,
       started: false,
       maxRounds: Math.max(4, Math.min(20, Number(maxRounds) || 8)),
+      diceCount: Number(diceCount) === 1 ? 1 : 2,
       economyEnabled: Boolean(economyEnabled),
       turnTimerSec: [0, 20, 25, 30].includes(Number(turnTimerSec)) ? Number(turnTimerSec) : 25,
       players: [
@@ -59,6 +61,7 @@ class RoomManager {
           color: preset.color,
           colorHex: preset.colorHex,
           talent: validTalent,
+          model: validModel,
           isAI: false,
           aiStyle: null,
           connected: true
@@ -80,7 +83,7 @@ class RoomManager {
     return room.players.find(p => !p.isAI && p.socketId === socketId) || null;
   }
 
-  joinRoom(code, socketId, { name = '', talent = 'zen' } = {}) {
+  joinRoom(code, socketId, { name = '', talent = 'zen', model = 'bear' } = {}) {
     const room = this.getRoom(code);
     if (!room) return { ok: false, error: '找不到此房號，請確認 4 碼數字是否正確' };
 
@@ -92,6 +95,7 @@ class RoomManager {
 
     const cleanName = (String(name || '').trim()).slice(0, 12);
     const validTalent = SharedGameConfig.TALENTS.some(t => t.id === talent) ? talent : 'zen';
+    const validModel = SharedGameConfig.CHARACTER_MODELS.some(m => m.id === model) ? model : 'bear';
 
     if (room.started) {
       const disconnectedSeat = room.players.find(p => !p.isAI && !p.connected && (!cleanName || p.name === cleanName));
@@ -119,6 +123,7 @@ class RoomManager {
       color: preset.color,
       colorHex: preset.colorHex,
       talent: validTalent,
+      model: validModel,
       isAI: false,
       aiStyle: null,
       connected: true
@@ -144,6 +149,7 @@ class RoomManager {
       color: preset.color,
       colorHex: preset.colorHex,
       talent: profile.defaultTalent,
+      model: profile.defaultModel || 'robot',
       isAI: true,
       aiStyle: profile.id,
       connected: true
@@ -169,6 +175,15 @@ class RoomManager {
     return true;
   }
 
+  updateModel(room, socketId, model) {
+    if (room.started) return false;
+    if (!SharedGameConfig.CHARACTER_MODELS.some(m => m.id === model)) return false;
+    const seat = this.findSeatBySocket(room, socketId);
+    if (!seat) return false;
+    seat.model = model;
+    return true;
+  }
+
   resetForRematch(room) {
     room.started = false;
     room.lastSnapshot = null;
@@ -183,6 +198,7 @@ class RoomManager {
       code: room.code,
       started: room.started,
       maxRounds: room.maxRounds,
+      diceCount: room.diceCount || 2,
       economyEnabled: room.economyEnabled,
       turnTimerSec: room.turnTimerSec,
       players: room.players.map(p => ({
@@ -192,6 +208,7 @@ class RoomManager {
         color: p.color,
         colorHex: p.colorHex,
         talent: p.talent,
+        model: p.model || 'human',
         isAI: p.isAI,
         aiStyle: p.aiStyle,
         connected: p.connected,
